@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Build outputs
+dist/
+build/
+out/
+.next/
+coverage/
+
+# Environment variables & secrets (keep templates tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secret*.txt
+*.tmp
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs & runtime
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vercel
+.vercel
+
+# Python & future ML/QLoRA artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ml/checkpoints/
+ml/outputs/
+ml/data/
+*.safetensors
+*.pt
+*.pth
+*.bin
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

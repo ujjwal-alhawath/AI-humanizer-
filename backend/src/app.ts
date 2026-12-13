@@ -1,0 +1,64 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { env } from './config/env.js';
+import { getLivenessHealth } from './controllers/health.controller.js';
+import { errorHandler } from './middleware/error.middleware.js';
+import { notFoundHandler } from './middleware/not-found.middleware.js';
+import { apiRateLimiter } from './middleware/rate-limit.middleware.js';
+import { apiV1Router } from './routes/index.js';
+import { AppError } from './utils/app-error.js';
+
+/**
+ * Builds and configures the Express application instance without binding a port.
+ * Separating app creation from server startup enables clean integration testing.
+ */
+export function createApp(): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+  if (env.trustProxy !== false) {
+    app.set('trust proxy', env.trustProxy);
+  }
+
+  app.use(helmet());
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || env.corsOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(
+          new AppError(
+            `Origin "${origin}" is not allowed by CORS policy`,
+            403,
+            'CORS_FORBIDDEN',
+          ),
+        );
+      },
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      credentials: true,
+    }),
+  );
+
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify(req, _res, buf) {
+        (req as express.Request).rawBody = buf;
+      },
+    }),
+  );
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  app.get('/health', getLivenessHealth);
+  app.use(env.apiPrefix, apiRateLimiter, apiV1Router);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
