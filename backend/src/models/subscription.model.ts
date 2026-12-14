@@ -1,5 +1,5 @@
 import mongoose, { Schema, type HydratedDocument, type Model, type Types } from 'mongoose';
-import type { PlanId } from '../config/plans.js';
+import type { BillingInterval, PlanId } from '../config/plans.js';
 
 export type SubscriptionStatus =
   | 'active'
@@ -9,13 +9,20 @@ export type SubscriptionStatus =
   | 'cancelled'
   | 'expired';
 
+export type SubscriptionPaymentSource = 'free' | 'manual' | 'razorpay';
+
 export interface ISubscription {
   userId: Types.ObjectId;
   plan: PlanId;
   status: SubscriptionStatus;
+  billingInterval?: BillingInterval | null;
+  paymentSource?: SubscriptionPaymentSource;
   monthlyWordLimit: number;
   currentPeriodStart: Date;
   currentPeriodEnd: Date | null;
+  activePaymentRequestId?: Types.ObjectId | null;
+  approvedByAdminId?: string | null;
+  approvedAt?: Date | null;
   razorpayCustomerId?: string | null;
   razorpaySubscriptionId?: string | null;
   razorpayPlanId?: string | null;
@@ -51,6 +58,16 @@ const subscriptionSchema = new Schema<ISubscription>(
       required: true,
       default: 'active',
     },
+    billingInterval: {
+      type: String,
+      enum: ['monthly', 'yearly', null],
+      default: null,
+    },
+    paymentSource: {
+      type: String,
+      enum: ['free', 'manual', 'razorpay'],
+      default: 'free',
+    },
     monthlyWordLimit: {
       type: Number,
       required: true,
@@ -63,6 +80,20 @@ const subscriptionSchema = new Schema<ISubscription>(
       default: Date.now,
     },
     currentPeriodEnd: {
+      type: Date,
+      default: null,
+    },
+    activePaymentRequestId: {
+      type: Schema.Types.ObjectId,
+      ref: 'PaymentRequest',
+      default: null,
+    },
+    approvedByAdminId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    approvedAt: {
       type: Date,
       default: null,
     },
@@ -122,6 +153,7 @@ const subscriptionSchema = new Schema<ISubscription>(
 
 subscriptionSchema.index({ razorpaySubscriptionId: 1 }, { unique: true, sparse: true });
 subscriptionSchema.index({ pendingRazorpaySubscriptionId: 1 }, { sparse: true });
+subscriptionSchema.index({ plan: 1, currentPeriodEnd: 1 });
 
 export const SubscriptionModel: Model<ISubscription> =
   (mongoose.models.Subscription as Model<ISubscription> | undefined) ??

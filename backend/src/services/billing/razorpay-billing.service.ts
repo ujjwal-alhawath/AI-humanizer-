@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { env } from '../../config/env.js';
-import { isPaidPlanId, SUBSCRIPTION_PLANS, type PaidPlanId, type PlanId } from '../../config/plans.js';
+import {
+  isPaidPlanId,
+  SUBSCRIPTION_PLANS,
+  type BillingInterval,
+  type PaidPlanId,
+  type PlanId,
+} from '../../config/plans.js';
 import {
   PaymentModel,
   SubscriptionModel,
@@ -634,19 +640,20 @@ export function createBillingService(overrides?: Partial<BillingServiceDependenc
   async function createSubscriptionCheckout(
     authContext: AuthenticatedContext,
     requestedPlan: PlanId,
+    billingInterval: BillingInterval = 'monthly',
   ): Promise<BillingCheckoutDto> {
     if (!isPaidPlanId(requestedPlan)) {
       throw new AppError(
-        'Only Pro and Premium monthly plans require Razorpay checkout.',
+        'Only Pro and Premium plans require Razorpay checkout.',
         400,
         'INVALID_PLAN',
       );
     }
 
-    const planConfig = resolveConfiguredPaidPlan(requestedPlan, deps.config);
+    const planConfig = resolveConfiguredPaidPlan(requestedPlan, deps.config, billingInterval);
     if (!deps.config.configured || !deps.config.keyId || !planConfig.razorpayPlanId) {
       throw new AppError(
-        `Razorpay checkout for the ${planConfig.name} plan is not configured on the server yet.`,
+        `Razorpay checkout for the ${planConfig.name} (${billingInterval}) plan is not configured on the server yet.`,
         503,
         'PAYMENTS_NOT_CONFIGURED',
       );
@@ -715,6 +722,7 @@ export function createBillingService(overrides?: Partial<BillingServiceDependenc
         clerkUserId: authContext.clerkUserId,
         internalUserId: userDoc._id.toString(),
         targetPlan: requestedPlan,
+        billingInterval,
         expectedAmountPaise: String(planConfig.pricePaise),
         currency: planConfig.currency,
       },
@@ -751,6 +759,7 @@ export function createBillingService(overrides?: Partial<BillingServiceDependenc
       subscriptionId: rzpSubscription.id,
       plan: planConfig.id,
       planName: planConfig.name,
+      billingInterval: planConfig.billingInterval,
       amountPaise: planConfig.pricePaise,
       currency: planConfig.currency,
       wordLimit: planConfig.wordLimit,

@@ -15,6 +15,8 @@ import type {
   SubscriptionDocument,
   UserDocument,
 } from '../src/models/index.js';
+import { SUBSCRIPTION_PLANS } from '../src/config/plans.js';
+import { getBillingPlanCatalog } from '../src/services/billing/plan-catalog.js';
 import {
   createBillingService,
   type BillingRuntimeConfig,
@@ -541,7 +543,10 @@ test('Validation blocks client amount, plan, currency, limit, and userId tamperi
     (e: unknown) => e instanceof AppError && e.statusCode === 400,
   );
   assert.deepEqual(validateCancelSubscriptionPayload(undefined), { cancelAtCycleEnd: true });
-  assert.deepEqual(validateCheckoutPayload({ plan: 'premium' }), { plan: 'premium' });
+  assert.deepEqual(validateCheckoutPayload({ plan: 'premium' }), {
+    plan: 'premium',
+    billingInterval: 'monthly',
+  });
 });
 
 test('Successful checkout, verification activation, and Free-user word preservation', async () => {
@@ -1292,4 +1297,189 @@ test('Webhook-driven Pro-to-Premium upgrade preserves Pro on gateway failure and
   assert.equal(oldRemoteStatus, 'cancelled');
   assert.equal(user.plan, 'premium');
   assert.equal(sub.razorpaySubscriptionId, 'sub_wh_prem_2');
+});
+
+test('Centralized backend catalog reflects updated Monthly & Yearly INR pricing and supports yearly checkout prep cleanly', async () => {
+  const defaultCatalog = getBillingPlanCatalog({
+    currency: 'INR',
+    configured: false,
+    plans: {
+      pro: {
+        planId: undefined,
+        yearlyPlanId: undefined,
+        pricePaise: SUBSCRIPTION_PLANS.pro.defaultPricePaise,
+        yearlyPricePaise: SUBSCRIPTION_PLANS.pro.defaultYearlyPricePaise,
+        wordLimit: SUBSCRIPTION_PLANS.pro.wordLimit,
+      },
+      premium: {
+        planId: undefined,
+        yearlyPlanId: undefined,
+        pricePaise: SUBSCRIPTION_PLANS.premium.defaultPricePaise,
+        yearlyPricePaise: SUBSCRIPTION_PLANS.premium.defaultYearlyPricePaise,
+        wordLimit: SUBSCRIPTION_PLANS.premium.wordLimit,
+      },
+    },
+  });
+
+  assert.deepEqual(
+    defaultCatalog.map((entry) => ({
+      id: entry.id,
+      wordLimit: entry.wordLimit,
+      pricePaise: entry.pricePaise,
+      yearlyPricePaise: entry.yearlyPricePaise,
+      displayPrice: entry.displayPrice,
+      yearlyDisplayPrice: entry.yearlyDisplayPrice,
+      checkoutAvailable: entry.checkoutAvailable,
+      yearlyCheckoutAvailable: entry.yearlyCheckoutAvailable,
+    })),
+    [
+      {
+        id: 'free',
+        wordLimit: 300,
+        pricePaise: 0,
+        yearlyPricePaise: 0,
+        displayPrice: '₹0',
+        yearlyDisplayPrice: '₹0',
+        checkoutAvailable: false,
+        yearlyCheckoutAvailable: false,
+      },
+      {
+        id: 'pro',
+        wordLimit: 30000,
+        pricePaise: 39900,
+        yearlyPricePaise: 299900,
+        displayPrice: '₹399/month',
+        yearlyDisplayPrice: '₹2,999/year',
+        checkoutAvailable: false,
+        yearlyCheckoutAvailable: false,
+      },
+      {
+        id: 'premium',
+        wordLimit: 100000,
+        pricePaise: 69900,
+        yearlyPricePaise: 599900,
+        displayPrice: '₹699/month',
+        yearlyDisplayPrice: '₹5,999/year',
+        checkoutAvailable: false,
+        yearlyCheckoutAvailable: false,
+      },
+    ],
+  );
+
+  assert.deepEqual(validateCheckoutPayload({ plan: 'pro' }), {
+    plan: 'pro',
+    billingInterval: 'monthly',
+  });
+  assert.deepEqual(validateCheckoutPayload({ plan: 'premium', billingInterval: 'yearly' }), {
+    plan: 'premium',
+    billingInterval: 'yearly',
+  });
+  assert.throws(
+    () => validateCheckoutPayload({ plan: 'pro', billingInterval: 'weekly' }),
+    (err: unknown) => err instanceof AppError && err.code === 'VALIDATION_ERROR',
+  );
+
+  const yearlyConfig: BillingRuntimeConfig = {
+    keyId: 'rzp_test_yearly123',
+    keySecret: 'unit_test_yearly_secret_key',
+    webhookSecret: 'unit_test_yearly_wh_secret',
+    currency: 'INR',
+    totalCount: 120,
+    plans: {
+      pro: {
+        planId: 'plan_pro_399_m',
+        yearlyPlanId: 'plan_pro_2999_y',
+        pricePaise: 39900,
+        yearlyPricePaise: 299900,
+        wordLimit: 30000,
+      },
+      premium: {
+        planId: 'plan_prem_699_m',
+        yearlyPlanId: 'plan_prem_5999_y',
+        pricePaise: 69900,
+        yearlyPricePaise: 599900,
+        wordLimit: 100000,
+      },
+    },
+    configured: true,
+    webhookConfigured: true,
+  };
+
+  const harness = createInMemoryBillingStore();
+  harness.seedUser('clerk_yearly_user', 10);
+  let capturedPlanId = '';
+  const gateway: RazorpayGatewayClient = {
+    plans: {
+      async fetch(planId) {
+        return {
+          id: planId,
+          item: { amount: 299900, currency: 'INR' },
+        };
+      },
+    },
+    subscriptions: {
+      async create(payload) {
+        capturedPlanId = payload.plan_id;
+        return {
+          id: 'sub_yearly_pro_1',
+          plan_id: payload.plan_id,
+          status: 'created',
+        };
+      },
+      async fetch() {
+        return {
+          id: 'sub_yearly_pro_1',
+          plan_id: 'plan_pro_2999_y',
+          status: 'active',
+          current_start: Math.floor(Date.now() / 1000),
+          current_end: Math.floor(Date.now() / 1000) + 365 * 86400,
+        };
+      },
+      async cancel() {
+        return { id: 'sub_yearly_pro_1', plan_id: 'plan_pro_2999_y', status: 'cancelled' };
+      },
+    },
+    payments: {
+      async fetch() {
+        return {
+          id: 'pay_yearly_pro_1',
+          subscription_id: 'sub_yearly_pro_1',
+          amount: 299900,
+          currency: 'INR',
+          status: 'captured',
+        };
+      },
+    },
+  };
+
+  const service = createBillingService({
+    config: yearlyConfig,
+    getGateway: () => gateway,
+    store: harness.store,
+  });
+
+  const checkout = await service.createSubscriptionCheckout(
+    { clerkUserId: 'clerk_yearly_user' },
+    'pro',
+    'yearly',
+  );
+  assert.equal(capturedPlanId, 'plan_pro_2999_y');
+  assert.equal(checkout.billingInterval, 'yearly');
+  assert.equal(checkout.amountPaise, 299900);
+
+  const verified = await service.verifyPayment(
+    { clerkUserId: 'clerk_yearly_user' },
+    {
+      razorpayPaymentId: 'pay_yearly_pro_1',
+      razorpaySubscriptionId: 'sub_yearly_pro_1',
+      razorpaySignature: signCheckout(
+        'pay_yearly_pro_1',
+        'sub_yearly_pro_1',
+        yearlyConfig.keySecret!,
+      ),
+    },
+  );
+  assert.equal(verified.verificationStatus, 'active');
+  assert.equal(verified.plan, 'pro');
+  assert.equal(verified.wordLimit, 30000);
 });

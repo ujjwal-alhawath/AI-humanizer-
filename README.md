@@ -9,10 +9,10 @@ Commercial AI-powered writing assistant SaaS that transforms stiff, overly forma
 | Tier | Word Allowance | Quota Window | Reference Pricing (INR) |
 | --- | --- | --- | --- |
 | **Free** | 300 words | Lifetime per account | ₹0 (No payment required) |
-| **Pro** | 30,000 words | Monthly billing cycle | ₹199 / month (via Razorpay) |
-| **Premium** | 100,000 words | Monthly billing cycle | ₹399 / month (via Razorpay) |
+| **Pro** | 30,000 words | Monthly word allowance | ₹399/month or ₹2,999/year |
+| **Premium** | 100,000 words | Monthly word allowance | ₹699/month or ₹5,999/year |
 
-Paid tier pricing (`RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PREMIUM_PRICE_PAISE`) and monthly word limits (`RAZORPAY_PRO_WORD_LIMIT`, `RAZORPAY_PREMIUM_WORD_LIMIT`) are driven by backend environment configuration and fetched dynamically by `/pricing`.
+Paid tier pricing (`RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE`, `RAZORPAY_PREMIUM_PRICE_PAISE`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE`) and monthly word limits (`RAZORPAY_PRO_WORD_LIMIT`, `RAZORPAY_PREMIUM_WORD_LIMIT`) are driven by backend environment configuration and fetched dynamically by `/pricing`.
 
 ---
 
@@ -114,8 +114,8 @@ Copy the example templates to local untracked files (never commit `.env` or `.en
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay API key pair (backend holds secret) | Secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook HMAC verification secret | Secret |
 | `RAZORPAY_CURRENCY` / `RAZORPAY_SUBSCRIPTION_TOTAL_COUNT` | Subscription currency & billing cycles count | `INR` / `120` |
-| `RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PRO_WORD_LIMIT` | Pro plan ID, paise price, monthly word cap | Plan ID / `19900` / `30000` |
-| `RAZORPAY_PREMIUM_PLAN_ID`, `RAZORPAY_PREMIUM_PRICE_PAISE`, `RAZORPAY_PREMIUM_WORD_LIMIT` | Premium plan ID, paise price, monthly word cap | Plan ID / `39900` / `100000` |
+| `RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PRO_YEARLY_PLAN_ID`, `RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE`, `RAZORPAY_PRO_WORD_LIMIT` | Pro monthly/yearly plan IDs, paise prices, monthly word cap | Plan IDs / `39900` / `299900` / `30000` |
+| `RAZORPAY_PREMIUM_PLAN_ID`, `RAZORPAY_PREMIUM_YEARLY_PLAN_ID`, `RAZORPAY_PREMIUM_PRICE_PAISE`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE`, `RAZORPAY_PREMIUM_WORD_LIMIT` | Premium monthly/yearly plan IDs, paise prices, monthly word cap | Plan IDs / `69900` / `599900` / `100000` |
 
 ### Frontend Variables (`frontend/.env.local`)
 

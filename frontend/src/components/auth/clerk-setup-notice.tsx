@@ -14,13 +14,13 @@ export function ClerkSetupNotice({ mode }: { readonly mode: "sign-in" | "sign-up
   const title = mode === "sign-in" ? "Sign In" : "Create Account";
 
   return (
-    <Card className="w-full max-w-md border-border/80 shadow-sm">
+    <Card className="w-full max-w-md">
       <CardHeader className="gap-2">
         <Badge variant="outline" className="w-fit">
           Clerk Configuration Required
         </Badge>
-        <CardTitle className="flex items-center gap-2 text-xl">
-          <KeyRound className="size-5 text-indigo-600" />
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <KeyRound className="size-4 text-primary" />
           {title} Unavailable Yet
         </CardTitle>
         <CardDescription>

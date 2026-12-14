@@ -1,18 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import {
-  AlertTriangle,
-  FileText,
-  Gauge,
-  Mail,
-  Sparkles,
-  UserCheck,
-} from "lucide-react";
+import { AlertTriangle, Feather } from "lucide-react";
+import { BrandSymbol } from "@/components/brand/brand-mark";
 import { DashboardAccountActions } from "@/components/dashboard/dashboard-account-actions";
 import { SubscriptionManagementCard } from "@/components/dashboard/subscription-management-card";
 import { HistoryBrowser } from "@/components/history/history-browser";
-import { BackendStatusCard } from "@/components/status/backend-status-card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -28,7 +21,6 @@ import {
   BackendApiError,
   fetchAuthenticatedDashboard,
   fetchBillingStatus,
-  fetchVerifiedSession,
 } from "@/lib/api-client";
 import { isClerkServerConfigured } from "@/lib/clerk-config";
 import { COMMERCIAL_PLANS, FREE_PLAN } from "@/lib/plans";
@@ -67,32 +59,19 @@ export async function AuthenticatedDashboard() {
 
   let dashboardData: DashboardDataDto | null = null;
   let billingStatus: BillingStatusDto | null = null;
-  let jwtVerified = false;
   let backendSyncError: string | null = null;
 
   try {
     const token = await authState.getToken();
     if (!token) {
-      backendSyncError = "Unable to acquire a valid session token for backend verification.";
+      backendSyncError = "Unable to acquire a valid session token for account verification.";
     } else {
-      try {
-        const [dash, billing] = await Promise.all([
-          fetchAuthenticatedDashboard(token),
-          fetchBillingStatus(token).catch(() => null),
-        ]);
-        dashboardData = dash;
-        billingStatus = billing;
-        jwtVerified = true;
-      } catch (dashboardError) {
-        if (
-          dashboardError instanceof BackendApiError &&
-          dashboardError.code === "DATABASE_UNAVAILABLE"
-        ) {
-          const sessionInfo = await fetchVerifiedSession(token).catch(() => null);
-          jwtVerified = Boolean(sessionInfo?.verified);
-        }
-        throw dashboardError;
-      }
+      const [dash, billing] = await Promise.all([
+        fetchAuthenticatedDashboard(token),
+        fetchBillingStatus(token).catch(() => null),
+      ]);
+      dashboardData = dash;
+      billingStatus = billing;
     }
   } catch (error) {
     if (error instanceof BackendApiError) {
@@ -122,60 +101,51 @@ export async function AuthenticatedDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Top Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="mb-2.5 flex flex-wrap items-center gap-2">
-            <Badge variant="outline">Protected Workspace</Badge>
-            {jwtVerified && (
-              <Badge variant="secondary">Backend JWT Verified</Badge>
-            )}
-            {dashboardData && (
-              <Badge variant="secondary">Database Account Sync: Connected</Badge>
-            )}
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-3">
+          <BrandSymbol className="size-8" />
+          <div>
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground">
+              {displayName}
+            </h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">{displayEmail}</p>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            Welcome back, {displayName}
-          </h1>
-          <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Mail className="size-3.5" />
-            <span>{displayEmail}</span>
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <DashboardAccountActions />
           <Link
             href="/humanizer"
-            className={buttonVariants({ className: "gap-2" })}
+            className={buttonVariants({ size: "sm", className: "gap-1.5" })}
           >
-            <Sparkles className="size-4" />
+            <Feather className="size-3.5" />
             Open Humanizer
           </Link>
         </div>
       </div>
 
-      {/* Honest Backend / MongoDB Sync Banner if DB/API Unavailable */}
+      {/* Sync Banner when DB/API Unavailable */}
       {backendSyncError && (
-        <Card className="border-amber-500/30 bg-amber-50/70 shadow-none">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base text-amber-950">
-              <AlertTriangle className="size-4 text-amber-700" />
-              Database Account Sync Unavailable
-            </CardTitle>
-            <CardDescription className="text-amber-900">
-              {backendSyncError}. Verify MongoDB Atlas connectivity and backend Clerk keys to
-              load persistent credit balances and history.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-50/70 px-4 py-3 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />
+          <div>
+            <p className="font-medium text-amber-950">Account Sync Unavailable</p>
+            <p className="mt-0.5 text-xs text-amber-900">
+              {backendSyncError}. Please try refreshing in a moment.
+            </p>
+          </div>
+        </div>
       )}
 
       {/* Account Overview Metrics */}
-      <div className="grid gap-5 md:grid-cols-3">
-        <Card className="border-border/80 shadow-xs">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Card>
           <CardHeader>
-            <CardDescription>Current Subscription Plan</CardDescription>
+            <CardDescription>Current Plan</CardDescription>
             <CardTitle className="text-xl">{activePlan.name}</CardTitle>
             <CardAction>
               <Badge variant="secondary" className="capitalize">
@@ -183,20 +153,25 @@ export async function AuthenticatedDashboard() {
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-            <p className="flex items-center gap-1.5">
-              <UserCheck className="size-3.5 text-indigo-600" />
-              <span>
-                Allowance:{" "}
-                <strong className="text-foreground">{activePlan.quotaLabel}</strong>
-              </span>
+          <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
+            <p>
+              Allowance:{" "}
+              <strong className="font-medium text-foreground">{activePlan.quotaLabel}</strong>
             </p>
+            {activePlan.id !== "free" && (
+              <p>
+                Plan rates:{" "}
+                <strong className="font-medium text-foreground">
+                  {activePlan.displayPrice} &middot; {activePlan.yearlyDisplayPrice}
+                </strong>
+              </p>
+            )}
             {dashboardData?.subscription.currentPeriodEnd ? (
               <p>
                 {dashboardData.subscription.cancelAtCycleEnd
                   ? "Access ends:"
                   : "Next billing date:"}{" "}
-                <strong className="text-foreground">
+                <strong className="font-medium text-foreground">
                   {new Date(dashboardData.subscription.currentPeriodEnd).toLocaleDateString()}
                 </strong>
               </p>
@@ -206,77 +181,41 @@ export async function AuthenticatedDashboard() {
           </CardContent>
         </Card>
 
-        <Card className="border-border/80 shadow-xs">
+        <Card>
           <CardHeader>
-            <CardDescription>Remaining Word Allowance</CardDescription>
+            <CardDescription>Word Balance</CardDescription>
             <CardTitle className="text-xl tabular-nums">
               {remainingWords !== null
-                ? `${remainingWords.toLocaleString()} words`
+                ? `${remainingWords.toLocaleString()} words remaining`
                 : "Unavailable"}
             </CardTitle>
             <CardAction>
-              <Badge variant="outline" className="tabular-nums">
-                {dashboardData ? `${usagePercent}% used` : <Gauge className="size-4 text-muted-foreground" />}
-              </Badge>
+              {dashboardData && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {usagePercent}% used
+                </span>
+              )}
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-col gap-2.5">
+          <CardContent className="flex flex-col gap-2">
             <Progress value={usagePercent} aria-label="Word allowance usage percentage" />
             <p className="text-xs text-muted-foreground tabular-nums">
               {dashboardData
-                ? `${wordsUsed.toLocaleString()} / ${wordAllowanceLimit.toLocaleString()} words used (${usagePercent}%)`
-                : "Connect MongoDB Atlas to sync live credit balance"}
+                ? `${wordsUsed.toLocaleString()} / ${wordAllowanceLimit.toLocaleString()} words used · ${dashboardData.usage.requestCount} requests`
+                : "Unavailable until account sync finishes"}
             </p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/80 shadow-xs">
-          <CardHeader>
-            <CardDescription>Account &amp; Usage Summary</CardDescription>
-            <CardTitle className="text-xl tabular-nums">
-              {dashboardData
-                ? `${wordsUsed.toLocaleString()} words used`
-                : "Unavailable"}
-            </CardTitle>
-            <CardAction>
-              <FileText className="size-4 text-muted-foreground" />
-            </CardAction>
-          </CardHeader>
-          <CardContent className="space-y-1 text-xs leading-relaxed text-muted-foreground">
-            {dashboardData ? (
-              <>
-                <p>
-                  Requests:{" "}
-                  <strong className="text-foreground tabular-nums">
-                    {dashboardData.usage.requestCount}
-                  </strong>{" "}
-                  · Window:{" "}
-                  <strong className="capitalize text-foreground">
-                    {dashboardData.usage.billingPeriod}
-                  </strong>
-                </p>
-                <p>
-                  Account created:{" "}
-                  <span className="text-foreground">
-                    {new Date(dashboardData.user.createdAt).toLocaleDateString()}
-                  </span>
-                </p>
-              </>
-            ) : (
-              <p>Usage metrics will populate once the backend database is connected.</p>
-            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* History & Upgrade Section */}
+      {/* History & Subscription */}
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
           <HistoryBrowser
-            title="Recent Humanization History"
-            description="Persisted revisions scoped to your authenticated account — click Inspect to compare original and rewritten text"
+            title="Recent Rewrites"
+            description="Click any entry to compare original and rewritten text."
             items={dashboardData?.history ?? []}
-            emptyDescription="Your saved rewrites will appear here once you rewrite your first passage in the Humanizer Editor."
+            emptyDescription="Your saved rewrites will appear here once you rewrite text in the Humanizer."
             emptyAction={
               <Link
                 href="/humanizer"
@@ -285,7 +224,7 @@ export async function AuthenticatedDashboard() {
                   size: "sm",
                 })}
               >
-                Open Humanizer Editor
+                Open Humanizer
               </Link>
             }
           />
@@ -296,19 +235,10 @@ export async function AuthenticatedDashboard() {
             subscription={billingStatus?.subscription ?? dashboardData?.subscription ?? null}
             payments={billingStatus?.payments ?? []}
             paymentsConfigured={billingStatus?.paymentsConfigured ?? false}
+            isAdmin={Boolean(dashboardData?.user.isAdmin)}
           />
         </div>
       </div>
-
-      {/* Preserved Phase 1 Backend Connectivity Monitor */}
-      <section aria-labelledby="system-health-heading">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 id="system-health-heading" className="text-sm font-medium text-muted-foreground">
-            Platform &amp; Backend API Status
-          </h2>
-        </div>
-        <BackendStatusCard />
-      </section>
     </div>
   );
 }

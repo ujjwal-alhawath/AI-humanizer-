@@ -1,7 +1,3 @@
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
-
 interface StepItem {
   readonly step: string;
   readonly title: string;
@@ -10,22 +6,20 @@ interface StepItem {
 
 const STEPS: readonly StepItem[] = [
   {
-    step: "01",
-    title: "Paste or draft your text",
-    description:
-      "Drop in an email, essay, report, or AI-assisted draft. Live word and character counts update immediately as you type.",
+    step: "1",
+    title: "Paste your text",
+    description: "Add your research paper, assignment, essay, or document.",
   },
   {
-    step: "02",
-    title: "Select tone and target length",
-    description:
-      "Choose Natural, Professional, Academic, or Friendly tone and pick Concise, Balanced, or Expanded length.",
+    step: "2",
+    title: "Choose your writing style",
+    description: "Natural, Professional, Academic, or Friendly.",
   },
   {
-    step: "03",
-    title: "Compare and copy with confidence",
+    step: "3",
+    title: "Improve your writing",
     description:
-      "Review original and rewritten passages side by side to confirm every factual detail remained intact before copying.",
+      "Receive a clearer, more natural version while retaining the original meaning.",
   },
 ];
 
@@ -33,35 +27,18 @@ export function HowItWorksSection() {
   return (
     <section
       id="how-it-works"
-      className="border-y border-border/70 bg-muted/30 py-16 sm:py-20"
+      className="scroll-mt-16 border-y border-border bg-muted/35 py-14 sm:py-16"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-          <div className="max-w-xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              How It Works
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              From rigid draft to natural read in three steps
-            </h2>
-          </div>
-          <Link
-            href="/humanizer"
-            className={buttonVariants({ variant: "outline", className: "gap-2" })}
-          >
-            Try the Editor Workspace
-            <ArrowRight className="size-4" />
-          </Link>
-        </div>
+        <h2 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          How it works
+        </h2>
 
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <div className="mt-8 grid gap-8 md:grid-cols-3">
           {STEPS.map((item) => (
-            <div
-              key={item.step}
-              className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-6 shadow-xs"
-            >
-              <span className="font-mono text-xs font-semibold text-indigo-600">
-                STEP {item.step}
+            <div key={item.step} className="flex flex-col gap-2">
+              <span className="font-mono text-xs font-medium text-primary">
+                0{item.step}
               </span>
               <h3 className="text-base font-semibold text-foreground">{item.title}</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import { Check, Info, Minus } from "lucide-react";
 import { PricingCheckoutSection } from "@/components/pricing/pricing-checkout-section";
-import { Badge } from "@/components/ui/badge";
 import { isClerkPublishableKeyConfigured } from "@/lib/clerk-config";
-import { COMMERCIAL_PLANS } from "@/lib/plans";
+import { COMMERCIAL_PLANS, FREE_PLAN, PREMIUM_PLAN, PRO_PLAN } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description:
-    "Compare Humanize AI Free (300 lifetime words), Pro (₹199/month, 30,000 words/month), and Premium (₹399/month, 100,000 words/month).",
+  description: `Compare Humanize AI ${FREE_PLAN.name} (${FREE_PLAN.quotaLabel}), ${PRO_PLAN.name} (${PRO_PLAN.displayPrice} or ${PRO_PLAN.yearlyDisplayPrice}, ${PRO_PLAN.quotaLabel}), and ${PREMIUM_PLAN.name} (${PREMIUM_PLAN.displayPrice} or ${PREMIUM_PLAN.yearlyDisplayPrice}, ${PREMIUM_PLAN.quotaLabel}).`,
 };
 
 interface ComparisonRow {
@@ -20,22 +18,28 @@ interface ComparisonRow {
 
 const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
-    label: "Monthly / starter pricing",
-    free: "₹0 (Free forever)",
-    pro: "₹199 / month",
-    premium: "₹399 / month",
+    label: "Monthly pricing",
+    free: `${FREE_PLAN.displayPrice} (Free forever)`,
+    pro: PRO_PLAN.displayPrice,
+    premium: PREMIUM_PLAN.displayPrice,
+  },
+  {
+    label: "Yearly pricing",
+    free: FREE_PLAN.yearlyDisplayPrice,
+    pro: PRO_PLAN.yearlyDisplayPrice,
+    premium: PREMIUM_PLAN.yearlyDisplayPrice,
   },
   {
     label: "Word allowance",
-    free: "300 lifetime words",
-    pro: "30,000 words / month",
-    premium: "100,000 words / month",
+    free: FREE_PLAN.quotaLabel,
+    pro: PRO_PLAN.quotaLabel,
+    premium: PREMIUM_PLAN.quotaLabel,
   },
   {
-    label: "Quota reset schedule",
+    label: "Billing options",
     free: "One-time starter grant",
-    pro: "Verified Razorpay monthly cycle",
-    premium: "Verified Razorpay monthly cycle",
+    pro: "Monthly or yearly cycle",
+    premium: "Monthly or yearly cycle",
   },
   {
     label: "Writing tones (Natural, Professional, Academic, Friendly)",
@@ -66,7 +70,7 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
 function CellValue({ value }: { readonly value: string | boolean }) {
   if (typeof value === "boolean") {
     return value ? (
-      <span className="inline-flex items-center justify-center text-indigo-600">
+      <span className="inline-flex items-center justify-center text-primary">
         <Check className="size-4" aria-label="Included" />
       </span>
     ) : (
@@ -82,17 +86,14 @@ export default function PricingPage() {
   const clerkConfigured = isClerkPublishableKeyConfigured();
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 sm:px-6 sm:py-16">
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
       <div className="mx-auto max-w-2xl text-center">
-        <Badge variant="secondary" className="mb-4">
-          Transparent Word Allowances
-        </Badge>
-        <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Choose the word volume that fits your writing
+        <h1 className="font-serif text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          Simple, predictable pricing
         </h1>
         <p className="mt-3 text-base leading-relaxed text-muted-foreground">
           Start free with 300 lifetime words, or upgrade to Pro (30,000 words/month) and
-          Premium (100,000 words/month) via secure Razorpay subscriptions.
+          Premium (100,000 words/month).
         </p>
       </div>
 
@@ -100,39 +101,39 @@ export default function PricingPage() {
         <PricingCheckoutSection clerkConfigured={clerkConfigured} />
       </section>
 
-      <section aria-labelledby="comparison-heading" className="mt-16">
-        <div className="mb-6 flex flex-col gap-1">
-          <h2 id="comparison-heading" className="text-xl font-semibold tracking-tight">
-            Detailed Plan Comparison
+      <section aria-labelledby="comparison-heading" className="mt-14">
+        <div className="mb-5">
+          <h2 id="comparison-heading" className="text-lg font-semibold tracking-tight">
+            Plan comparison
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Allowance and billing limits are enforced authoritatively on the backend.
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Word allowances and billing rules apply per account.
           </p>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-border/80 bg-card shadow-xs">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full min-w-[600px] text-left text-sm">
             <thead>
-              <tr className="border-b bg-muted/40">
-                <th className="px-4 py-3.5 font-semibold text-foreground">Capability</th>
+              <tr className="border-b border-border bg-muted/30">
+                <th className="px-4 py-3 font-medium text-foreground">Capability</th>
                 {COMMERCIAL_PLANS.map((plan) => (
-                  <th key={plan.id} className="px-4 py-3.5 font-semibold text-foreground">
+                  <th key={plan.id} className="px-4 py-3 font-medium text-foreground">
                     {plan.name}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border/70">
+            <tbody className="divide-y divide-border">
               {COMPARISON_ROWS.map((row) => (
                 <tr key={row.label} className="hover:bg-muted/20">
-                  <td className="px-4 py-3.5 font-medium text-foreground">{row.label}</td>
-                  <td className="px-4 py-3.5 text-muted-foreground">
+                  <td className="px-4 py-3 font-medium text-foreground">{row.label}</td>
+                  <td className="px-4 py-3 text-muted-foreground">
                     <CellValue value={row.free} />
                   </td>
-                  <td className="px-4 py-3.5 text-muted-foreground">
+                  <td className="px-4 py-3 text-muted-foreground">
                     <CellValue value={row.pro} />
                   </td>
-                  <td className="px-4 py-3.5 text-muted-foreground">
+                  <td className="px-4 py-3 text-muted-foreground">
                     <CellValue value={row.premium} />
                   </td>
                 </tr>
@@ -141,11 +142,11 @@ export default function PricingPage() {
           </table>
         </div>
 
-        <div className="mt-6 flex items-start gap-2 text-xs text-muted-foreground">
+        <div className="mt-5 flex items-start gap-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" />
           <p>
-            Paid plan entitlements activate only after cryptographic HMAC verification and
-            Razorpay subscription confirmation.
+            Paid subscriptions activate upon verified payment confirmation, and unused monthly
+            words do not roll over between billing cycles.
           </p>
         </div>
       </section>

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { AuthHeaderControls } from "@/components/auth/auth-header-controls";
+import { BrandLogo } from "@/components/brand/brand-mark";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -39,19 +40,15 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
   }, [mobileMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           href="/"
-          className="flex items-center gap-2.5 rounded-lg py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Humanize AI Home"
+          className="flex items-center rounded-md py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => setOpenForPath(null)}
         >
-          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-slate-900 to-indigo-700 text-white shadow-xs">
-            <Sparkles className="size-4" />
-          </span>
-          <span className="text-base font-semibold tracking-tight text-foreground">
-            Humanize AI
-          </span>
+          <BrandLogo size="md" />
         </Link>
 
         <nav aria-label="Primary Navigation" className="hidden items-center gap-1 md:flex">
@@ -65,10 +62,10 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "rounded-md px-2.5 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   isActive
                     ? "bg-muted text-foreground"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}
@@ -77,14 +74,14 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
           })}
         </nav>
 
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2 md:flex">
           <AuthHeaderControls clerkConfigured={clerkConfigured} />
         </div>
 
         <button
           type="button"
           className={cn(
-            buttonVariants({ variant: "outline", size: "icon" }),
+            buttonVariants({ variant: "outline", size: "icon-sm" }),
             "md:hidden",
           )}
           aria-expanded={mobileMenuOpen}
@@ -99,7 +96,7 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
       {mobileMenuOpen && (
         <div
           id="mobile-navigation-menu"
-          className="border-t border-border/80 bg-background px-4 py-4 shadow-sm md:hidden"
+          className="border-t border-border bg-background px-4 py-3.5 md:hidden"
         >
           <nav aria-label="Mobile Navigation" className="flex flex-col gap-1">
             {NAV_ITEMS.map((item) => {
@@ -113,7 +110,7 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setOpenForPath(null)}
                   className={cn(
-                    "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    "rounded-md px-3 py-2 text-sm font-medium transition-colors",
                     isActive
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -124,7 +121,7 @@ export function SiteHeader({ clerkConfigured = false }: { readonly clerkConfigur
               );
             })}
           </nav>
-          <div className="mt-4 flex flex-col gap-2 border-t pt-4">
+          <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
             <AuthHeaderControls
               clerkConfigured={clerkConfigured}
               mobile

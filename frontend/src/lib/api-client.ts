@@ -1,4 +1,7 @@
+import type { BillingInterval } from "@/lib/plans";
 import type {
+  AdminAuditLogListDto,
+  AdminPaymentListDto,
   ApiErrorResponse,
   ApiSuccessResponse,
   BillingCheckoutDto,
@@ -10,6 +13,9 @@ import type {
   HealthCheckData,
   HumanizeRequestPayload,
   HumanizeResponseDto,
+  ManualPaymentConfigDto,
+  ManualPaymentRequestDto,
+  ManualPaymentRequestStatus,
   PaidPlanId,
   PaginatedHistoryDto,
   SubscriptionSummaryDto,
@@ -98,13 +104,14 @@ async function apiFetch<T>(
         }, options.timeoutMs)
       : null;
 
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
   if (options.bearerToken) {
     headers.Authorization = `Bearer ${options.bearerToken}`;
   }
-  if (options.body !== undefined) {
+  if (options.body !== undefined && !isFormData) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -118,10 +125,17 @@ async function apiFetch<T>(
       );
     }
 
+    const requestBody: BodyInit | undefined =
+      options.body === undefined
+        ? undefined
+        : isFormData
+          ? (options.body as FormData)
+          : JSON.stringify(options.body);
+
     const response = await fetch(`${apiBaseUrl}${path}`, {
       method: options.method,
       headers,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(requestBody !== undefined ? { body: requestBody } : {}),
       cache: "no-store",
       signal: controller.signal,
     });
@@ -253,12 +267,13 @@ export async function fetchBillingStatus(
 export async function createBillingCheckout(
   bearerToken: string,
   plan: PaidPlanId,
+  billingInterval: BillingInterval = "monthly",
   signal?: AbortSignal,
 ): Promise<BillingCheckoutDto> {
   return apiFetch<BillingCheckoutDto>("/billing/checkout", {
     method: "POST",
     bearerToken,
-    body: { plan },
+    body: { plan, billingInterval },
     signal,
   });
 }
@@ -285,6 +300,226 @@ export async function cancelActiveSubscription(
     method: "POST",
     bearerToken,
     body: { cancelAtCycleEnd },
+    signal,
+  });
+}
+
+async function apiFetchBlob(
+  path: string,
+  bearerToken: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const apiBaseUrl = getApiBaseUrl();
+  if (!apiBaseUrl) {
+    throw new BackendApiError(
+      "Backend API endpoint (NEXT_PUBLIC_API_URL) is not configured for this environment.",
+      500,
+      "API_URL_NOT_CONFIGURED",
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+      },
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    if (error instanceof Error && error.name === "AbortError") {
+      throw error;
+    }
+    throw new BackendApiError(
+      "Unable to reach the Humanize AI backend API server.",
+      0,
+      "NETWORK_ERROR",
+    );
+  }
+
+  if (!response.ok) {
+    const errBody = (await response.json().catch(() => null)) as ApiErrorResponse | null;
+    const code = errBody?.error?.code ?? `HTTP_${response.status}`;
+    const message = errBody?.error?.message ?? `Request failed with HTTP ${response.status}`;
+    throw new BackendApiError(message, response.status, code, errBody?.error?.details);
+  }
+
+  return await response.blob();
+}
+
+export async function fetchManualPaymentConfig(
+  bearerToken: string,
+  signal?: AbortSignal,
+): Promise<ManualPaymentConfigDto> {
+  return apiFetch<ManualPaymentConfigDto>("/payments/manual/config", {
+    method: "GET",
+    bearerToken,
+    signal,
+  });
+}
+
+export async function fetchManualQrImageBlob(
+  bearerToken: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return apiFetchBlob("/payments/manual/qr", bearerToken, signal);
+}
+
+export async function fetchOwnManualPaymentRequests(
+  bearerToken: string,
+  signal?: AbortSignal,
+): Promise<{ requests: ManualPaymentRequestDto[] }> {
+  return apiFetch<{ requests: ManualPaymentRequestDto[] }>("/payments/manual/requests", {
+    method: "GET",
+    bearerToken,
+    signal,
+  });
+}
+
+export interface ManualPaymentSubmissionInput {
+  plan: PaidPlanId;
+  billingInterval: BillingInterval;
+  transactionId: string;
+  paymentDate: string;
+  customerNote?: string;
+  screenshot: File;
+}
+
+export async function submitManualPaymentRequest(
+  bearerToken: string,
+  input: ManualPaymentSubmissionInput,
+  signal?: AbortSignal,
+): Promise<{ request: ManualPaymentRequestDto }> {
+  const formData = new FormData();
+  formData.append("plan", input.plan);
+  formData.append("billingInterval", input.billingInterval);
+  formData.append("transactionId", input.transactionId.trim());
+  formData.append("paymentDate", input.paymentDate);
+  if (input.customerNote && input.customerNote.trim().length > 0) {
+    formData.append("customerNote", input.customerNote.trim());
+  }
+  formData.append("screenshot", input.screenshot);
+
+  return apiFetch<{ request: ManualPaymentRequestDto }>("/payments/manual/requests", {
+    method: "POST",
+    bearerToken,
+    body: formData,
+    signal,
+  });
+}
+
+export async function fetchPaymentScreenshotBlob(
+  bearerToken: string,
+  screenshotPathOrId: string,
+  isAdminView = false,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const path = screenshotPathOrId.startsWith("/")
+    ? screenshotPathOrId
+    : isAdminView
+      ? `/admin/payment-requests/${screenshotPathOrId}/screenshot`
+      : `/payments/manual/requests/${screenshotPathOrId}/screenshot`;
+  return apiFetchBlob(path, bearerToken, signal);
+}
+
+export async function fetchAdminPaymentRequests(
+  bearerToken: string,
+  params: {
+    status?: ManualPaymentRequestStatus | "all";
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<AdminPaymentListDto> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.search && params.search.trim().length > 0) {
+    query.set("search", params.search.trim());
+  }
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiFetch<AdminPaymentListDto>(`/admin/payment-requests${suffix}`, {
+    method: "GET",
+    bearerToken,
+    signal,
+  });
+}
+
+export async function approveAdminPaymentRequest(
+  bearerToken: string,
+  requestId: string,
+  adminNotes?: string,
+  signal?: AbortSignal,
+): Promise<{
+  request: ManualPaymentRequestDto;
+  subscription: SubscriptionSummaryDto;
+}> {
+  return apiFetch<{
+    request: ManualPaymentRequestDto;
+    subscription: SubscriptionSummaryDto;
+  }>(`/admin/payment-requests/${encodeURIComponent(requestId)}/approve`, {
+    method: "POST",
+    bearerToken,
+    body: adminNotes && adminNotes.trim().length > 0 ? { adminNotes: adminNotes.trim() } : {},
+    signal,
+  });
+}
+
+export async function rejectAdminPaymentRequest(
+  bearerToken: string,
+  requestId: string,
+  payload: { reason: string; adminNotes?: string },
+  signal?: AbortSignal,
+): Promise<{ request: ManualPaymentRequestDto }> {
+  return apiFetch<{ request: ManualPaymentRequestDto }>(
+    `/admin/payment-requests/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: "POST",
+      bearerToken,
+      body: {
+        reason: payload.reason.trim(),
+        ...(payload.adminNotes && payload.adminNotes.trim().length > 0
+          ? { adminNotes: payload.adminNotes.trim() }
+          : {}),
+      },
+      signal,
+    },
+  );
+}
+
+export async function retryAdminPaymentEmails(
+  bearerToken: string,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<{ request: ManualPaymentRequestDto }> {
+  return apiFetch<{ request: ManualPaymentRequestDto }>(
+    `/admin/payment-requests/${encodeURIComponent(requestId)}/retry-emails`,
+    {
+      method: "POST",
+      bearerToken,
+      body: {},
+      signal,
+    },
+  );
+}
+
+export async function fetchAdminAuditLogs(
+  bearerToken: string,
+  page = 1,
+  limit = 25,
+  signal?: AbortSignal,
+): Promise<AdminAuditLogListDto> {
+  return apiFetch<AdminAuditLogListDto>(`/admin/audit-logs?page=${page}&limit=${limit}`, {
+    method: "GET",
+    bearerToken,
     signal,
   });
 }

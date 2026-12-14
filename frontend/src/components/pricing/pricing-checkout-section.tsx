@@ -7,7 +7,6 @@ import { useAuth } from "@clerk/nextjs";
 import { AlertCircle, CheckCircle2, Clock, CreditCard, Loader2 } from "lucide-react";
 import { PricingCards } from "@/components/pricing/pricing-cards";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   BackendApiError,
   createBillingCheckout,
@@ -18,6 +17,7 @@ import {
 import {
   COMMERCIAL_PLANS,
   formatRupeesFromPaise,
+  type BillingInterval,
   type CommercialPlanSummary,
   type PlanId,
 } from "@/lib/plans";
@@ -52,6 +52,17 @@ function mergeCatalogPlans(
         ? `${match.wordLimit.toLocaleString()} lifetime words`
         : `${match.wordLimit.toLocaleString()} words / month`;
 
+    const yearlyPricePaise = match.yearlyPricePaise ?? basePlan.yearlyPricePaise;
+    const displayPrice =
+      match.pricePaise > 0
+        ? match.displayPrice || formatRupeesFromPaise(match.pricePaise, match.currency, "monthly")
+        : "₹0";
+    const yearlyDisplayPrice =
+      yearlyPricePaise > 0
+        ? match.yearlyDisplayPrice ||
+          formatRupeesFromPaise(yearlyPricePaise, match.currency, "yearly")
+        : "₹0";
+
     return {
       ...basePlan,
       name: match.name,
@@ -59,10 +70,9 @@ function mergeCatalogPlans(
       quotaWindow: match.quotaWindow,
       quotaLabel,
       pricePaise: match.pricePaise,
-      displayPrice:
-        match.pricePaise > 0
-          ? formatRupeesFromPaise(match.pricePaise, match.currency)
-          : "₹0",
+      yearlyPricePaise,
+      displayPrice,
+      yearlyDisplayPrice,
     };
   });
 }
@@ -108,6 +118,7 @@ function PricingCheckoutInner({
   readonly authState: AuthBridgeState;
 }) {
   const router = useRouter();
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>("monthly");
   const [remotePlans, setRemotePlans] = useState<BillingPlanDto[] | null>(null);
   const [plansLoaded, setPlansLoaded] = useState(false);
   const [plansFetchError, setPlansFetchError] = useState(false);
@@ -170,10 +181,23 @@ function PricingCheckoutInner({
   const proRemote = remotePlans?.find((p) => p.id === "pro");
   const premiumRemote = remotePlans?.find((p) => p.id === "premium");
   const checkoutAvailability: Record<PaidPlanId, boolean> = {
-    pro: Boolean(proRemote?.checkoutAvailable),
-    premium: Boolean(premiumRemote?.checkoutAvailable),
+    pro: Boolean(
+      billingInterval === "yearly"
+        ? proRemote?.yearlyCheckoutAvailable
+        : proRemote?.checkoutAvailable,
+    ),
+    premium: Boolean(
+      billingInterval === "yearly"
+        ? premiumRemote?.yearlyCheckoutAvailable
+        : premiumRemote?.checkoutAvailable,
+    ),
   };
-  const anyCheckoutAvailable = checkoutAvailability.pro || checkoutAvailability.premium;
+  const anyCheckoutAvailable = Boolean(
+    proRemote?.checkoutAvailable ||
+      proRemote?.yearlyCheckoutAvailable ||
+      premiumRemote?.checkoutAvailable ||
+      premiumRemote?.yearlyCheckoutAvailable,
+  );
 
   async function handleSelectPaidPlan(planId: PaidPlanId) {
     setBanner(null);
@@ -194,7 +218,7 @@ function PricingCheckoutInner({
       }
 
       const [checkout] = await Promise.all([
-        createBillingCheckout(token, planId),
+        createBillingCheckout(token, planId, billingInterval),
         loadRazorpayCheckoutScript(),
       ]);
 
@@ -202,13 +226,14 @@ function PricingCheckoutInner({
         throw new Error("Razorpay Checkout failed to initialize in the browser.");
       }
 
+      const intervalLabel = billingInterval === "yearly" ? "Yearly" : "Monthly";
       const rzp = new window.Razorpay({
         key: checkout.keyId,
         subscription_id: checkout.subscriptionId,
         name: "Humanize AI",
-        description: `${checkout.planName} Plan — ${checkout.wordLimit.toLocaleString()} words/month`,
+        description: `${checkout.planName} ${intervalLabel} — ${checkout.wordLimit.toLocaleString()} words/month`,
         prefill: checkout.customerPrefill,
-        theme: { color: "#4f46e5" },
+        theme: { color: "#183A2B" },
         handler: async (gatewayResponse) => {
           setVerifyingMessage("Verifying payment signature with server...");
           try {
@@ -308,47 +333,55 @@ function PricingCheckoutInner({
     <div className="space-y-6">
       {plansLoaded && !anyCheckoutAvailable && (
         <div className="mx-auto max-w-4xl">
-          <Card className="border-amber-500/30 bg-amber-50/70 shadow-none">
-            <CardContent className="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-2.5 text-sm text-amber-950">
-                <CreditCard className="mt-0.5 size-4 shrink-0 text-amber-700" />
-                <p className="leading-relaxed">
-                  {plansFetchError ? (
-                    <>
-                      <strong>Billing Service Temporarily Unreachable:</strong> Live plan
-                      availability could not be verified right now. Refresh in a moment or
-                      continue using your starter allowance in the Humanizer Editor.
-                    </>
-                  ) : (
-                    <>
-                      <strong>Razorpay Checkout Setup Pending:</strong> Subscription
-                      verification and monthly quotas are integrated on the backend, while
-                      online Razorpay checkout awaits live merchant activation.
-                    </>
-                  )}
-                </p>
-              </div>
-              <Link
-                href="/humanizer"
-                className={buttonVariants({
-                  variant: "outline",
-                  size: "sm",
-                  className: "shrink-0",
-                })}
-              >
-                Open Free Editor
-              </Link>
-            </CardContent>
-          </Card>
+          <div
+            className={`flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+              plansFetchError
+                ? "border-amber-500/30 bg-amber-50/60 text-amber-950"
+                : "border-primary/25 bg-primary/5 text-foreground"
+            }`}
+          >
+            <div className="flex items-start gap-2.5 text-xs leading-relaxed sm:text-sm">
+              <CreditCard
+                className={`mt-0.5 size-4 shrink-0 ${
+                  plansFetchError ? "text-amber-700" : "text-primary"
+                }`}
+              />
+              <p>
+                {plansFetchError ? (
+                  <>
+                    <strong>Plan availability unreachable:</strong> Refresh in a moment or pay
+                    via UPI manual verification below.
+                  </>
+                ) : (
+                  <>
+                    <strong>Direct UPI &amp; bank transfer payment:</strong> Select{" "}
+                    <strong>Buy Pro</strong> or <strong>Buy Premium</strong> to scan our payment
+                    QR code and submit your transaction screenshot for verification. Automated
+                    card checkout stays disabled.
+                  </>
+                )}
+              </p>
+            </div>
+            <Link
+              href={`/payment?plan=pro&interval=${billingInterval}`}
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className: "shrink-0",
+              })}
+            >
+              Go to Payment Page
+            </Link>
+          </div>
         </div>
       )}
 
       {verifyingMessage && (
         <div
           role="status"
-          className="mx-auto flex max-w-4xl items-center gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-50/60 px-4 py-3 text-sm text-foreground"
+          className="mx-auto flex max-w-4xl items-center gap-2.5 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-foreground"
         >
-          <Loader2 className="size-4 shrink-0 animate-spin text-indigo-600" />
+          <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
           <span>{verifyingMessage}</span>
         </div>
       )}
@@ -356,7 +389,7 @@ function PricingCheckoutInner({
       {banner && (
         <div
           role={banner.kind === "error" ? "alert" : "status"}
-          className={`mx-auto flex max-w-4xl flex-col gap-3 rounded-xl border px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between ${
+          className={`mx-auto flex max-w-4xl flex-col gap-3 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
             banner.kind === "success"
               ? "border-emerald-500/30 bg-emerald-50/70 text-emerald-950"
               : banner.kind === "pending"
@@ -399,6 +432,8 @@ function PricingCheckoutInner({
 
       <PricingCards
         plans={mergedPlans}
+        billingInterval={billingInterval}
+        onBillingIntervalChange={setBillingInterval}
         onSelectPaidPlan={(planId) => void handleSelectPaidPlan(planId)}
         activeCheckoutPlan={activePlanCheckout}
         checkoutAvailability={checkoutAvailability}

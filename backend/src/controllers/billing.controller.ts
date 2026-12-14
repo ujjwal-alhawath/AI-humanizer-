@@ -56,8 +56,12 @@ export function createBillingController(service: BillingService = billingService
       res: Response<ApiSuccessResponse<BillingCheckoutDto>>,
     ): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const { plan } = validateCheckoutPayload(req.body);
-      const checkout = await service.createSubscriptionCheckout(authContext, plan);
+      const { plan, billingInterval } = validateCheckoutPayload(req.body);
+      const checkout = await service.createSubscriptionCheckout(
+        authContext,
+        plan,
+        billingInterval,
+      );
 
       res.status(201).json({
         success: true,

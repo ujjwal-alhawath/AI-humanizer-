@@ -75,26 +75,22 @@ export function AuthHeaderControls({
       </Show>
 
       <Show when="signed-in">
-        <div className={mobile ? "flex flex-col gap-2.5" : "flex items-center gap-2.5"}>
-          <div className="flex items-center justify-between gap-2">
+        <div className={mobile ? "flex flex-col gap-2.5" : "flex items-center gap-2"}>
+          <div className={mobile ? "flex items-center justify-between py-1" : "flex items-center"}>
             <UserButton />
-            {mobile && (
-              <Link
-                href="/dashboard"
-                onClick={onNavigate}
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                Dashboard
-              </Link>
-            )}
+            {mobile && <span className="text-xs text-muted-foreground">Account</span>}
           </div>
           <SignOutButton redirectUrl="/">
             <Button
               type="button"
-              variant="outline"
+              variant={mobile ? "outline" : "ghost"}
               size={mobile ? "default" : "sm"}
               onClick={onNavigate}
-              className={mobile ? "w-full gap-1.5" : "gap-1.5"}
+              className={
+                mobile
+                  ? "w-full gap-1.5"
+                  : "gap-1.5 text-muted-foreground hover:text-foreground"
+              }
             >
               <LogOut className="size-3.5" />
               Sign out

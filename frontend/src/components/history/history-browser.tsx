@@ -106,29 +106,30 @@ export function HistoryBrowser({
   }
 
   return (
-    <Card className="border-border/80 shadow-xs">
-      <CardHeader className="border-b pb-3">
+    <Card>
+      <CardHeader className="border-b border-border pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">{title}</CardTitle>
             <CardDescription>{description}</CardDescription>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="tabular-nums">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {pagination
                 ? `${pagination.total} ${pagination.total === 1 ? "item" : "items"}`
                 : items.length === 0
                   ? "Empty"
                   : `${items.length} ${items.length === 1 ? "item" : "items"}`}
-            </Badge>
+            </span>
             {onRefresh && (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 onClick={onRefresh}
                 disabled={loading}
                 aria-label="Refresh humanization history"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
               >
                 <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
                 Refresh
@@ -143,30 +144,28 @@ export function HistoryBrowser({
 
       {error && (
         <CardContent className="pt-4">
-          <div className="rounded-lg border border-amber-500/30 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
+          <div className="rounded-md border border-amber-500/30 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
             {error}
           </div>
         </CardContent>
       )}
 
       {items.length === 0 ? (
-        <CardContent className="flex min-h-[200px] flex-col items-center justify-center py-8 text-center">
-          <div className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <Clock className="size-5" />
-          </div>
-          <h3 className="mt-4 text-sm font-semibold text-foreground">{emptyTitle}</h3>
-          <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-muted-foreground">
+        <CardContent className="flex min-h-[160px] flex-col items-center justify-center py-8 text-center">
+          <Clock className="size-5 text-muted-foreground/70" />
+          <h3 className="mt-3 text-sm font-medium text-foreground">{emptyTitle}</h3>
+          <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
             {emptyDescription}
           </p>
           {emptyAction ? <div className="mt-4">{emptyAction}</div> : null}
         </CardContent>
       ) : (
         <>
-          <CardContent className="divide-y divide-border/70 p-0">
+          <CardContent className="divide-y divide-border p-0">
             {items.map((item) => {
               const isExpanded = activeExpandedId === item.id;
               return (
-                <div key={item.id} className="px-4 py-3.5">
+                <div key={item.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
@@ -178,54 +177,56 @@ export function HistoryBrowser({
                       aria-expanded={isExpanded}
                       className="flex flex-1 flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="secondary">{item.tone}</Badge>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          {item.wordCount.toLocaleString()} words ·{" "}
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <Badge variant="secondary" className="font-normal">
+                          {item.tone}
+                        </Badge>
+                        <span className="text-muted-foreground tabular-nums">
+                          {item.wordCount.toLocaleString()} words &middot;{" "}
                           {formatHistoryDate(item.createdAt)}
                         </span>
                       </div>
                       {!isExpanded && (
-                        <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                        <p className="line-clamp-1 text-xs leading-relaxed text-muted-foreground">
                           {item.rewrittenText}
                         </p>
                       )}
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       {onLoadIntoEditor && (
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
                           onClick={() => onLoadIntoEditor(item)}
-                          className="h-7 px-2 text-xs"
+                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
                         >
-                          Load in editor
+                          Load
                           <ArrowUpRight className="size-3" />
                         </Button>
                       )}
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedId(isExpanded ? "__none__" : item.id)
                         }
-                        className="h-7 px-2.5 text-xs"
+                        className="h-7 px-2 text-xs"
                       >
-                        {isExpanded ? "Hide details" : "Inspect"}
+                        {isExpanded ? "Collapse" : "Inspect"}
                       </Button>
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="mt-3 grid gap-3 rounded-lg border border-border/80 bg-muted/20 p-3 md:grid-cols-2">
+                    <div className="mt-3 grid gap-3 rounded-md border border-border bg-muted/20 p-3 md:grid-cols-2">
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Saved Original
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Original
                           </span>
                           <Button
                             type="button"
@@ -249,15 +250,15 @@ export function HistoryBrowser({
                             )}
                           </Button>
                         </div>
-                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border/60 bg-background p-2.5 text-xs leading-relaxed text-foreground">
+                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-background p-2.5 text-xs leading-relaxed text-foreground">
                           {item.originalText}
                         </p>
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                            Saved Rewrite
+                          <span className="text-xs font-medium text-muted-foreground">
+                            Rewritten
                           </span>
                           <Button
                             type="button"
@@ -281,7 +282,7 @@ export function HistoryBrowser({
                             )}
                           </Button>
                         </div>
-                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border/60 bg-background p-2.5 text-xs leading-relaxed text-foreground">
+                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-background p-2.5 text-xs leading-relaxed text-foreground">
                           {item.rewrittenText}
                         </p>
                       </div>

@@ -237,7 +237,10 @@ export function rejectClientSuppliedBillingFields(body: unknown): void {
   }
 }
 
-export function validateCheckoutPayload(body: unknown): { readonly plan: 'pro' | 'premium' } {
+export function validateCheckoutPayload(body: unknown): {
+  readonly plan: 'pro' | 'premium';
+  readonly billingInterval: 'monthly' | 'yearly';
+} {
   rejectClientSuppliedUserId(body);
   rejectClientSuppliedUsageCounters(body);
   rejectClientSuppliedBillingFields(body);
@@ -246,12 +249,26 @@ export function validateCheckoutPayload(body: unknown): { readonly plan: 'pro' |
     throw new AppError('Request body must be a JSON object with a "plan" field', 400, 'VALIDATION_ERROR');
   }
 
-  const rawPlan = (body as Record<string, unknown>).plan;
+  const record = body as Record<string, unknown>;
+  const rawPlan = record.plan;
   if (rawPlan !== 'pro' && rawPlan !== 'premium') {
     throw new AppError('Field "plan" must be one of: pro, premium', 400, 'VALIDATION_ERROR');
   }
 
-  return { plan: rawPlan };
+  const rawInterval = record.billingInterval;
+  let billingInterval: 'monthly' | 'yearly' = 'monthly';
+  if (rawInterval !== undefined) {
+    if (rawInterval !== 'monthly' && rawInterval !== 'yearly') {
+      throw new AppError(
+        'Field "billingInterval" must be one of: monthly, yearly',
+        400,
+        'VALIDATION_ERROR',
+      );
+    }
+    billingInterval = rawInterval;
+  }
+
+  return { plan: rawPlan, billingInterval };
 }
 
 export function validateVerifyPaymentPayload(body: unknown): {
@@ -314,4 +331,209 @@ export function validateCancelSubscriptionPayload(body: unknown): {
   }
 
   return { cancelAtCycleEnd: rawFlag };
+}
+
+const FORBIDDEN_MANUAL_PAYMENT_FIELDS = [
+  'expectedAmountPaise',
+  'expectedAmountInr',
+  'monthlyWordAllowance',
+  'normalizedTransactionId',
+  'billingCycleKey',
+  'reviewedByAdminId',
+  'reviewedByAdminEmail',
+  'reviewedAt',
+  'activatedStartAt',
+  'activatedExpiresAt',
+  'rejectionReason',
+  'adminNotes',
+  'approvedAt',
+  'approvedByAdminId',
+  'isAdmin',
+  'role',
+] as const;
+
+export function normalizeTransactionReference(raw: string): string {
+  return raw.trim().replace(/\s+/g, '').toUpperCase();
+}
+
+export function validateManualPaymentSubmitPayload(body: unknown): {
+  readonly plan: 'pro' | 'premium';
+  readonly billingInterval: 'monthly' | 'yearly';
+  readonly transactionId: string;
+  readonly normalizedTransactionId: string;
+  readonly paymentDate: Date;
+  readonly customerNote: string | null;
+} {
+  rejectClientSuppliedUserId(body);
+  rejectClientSuppliedUsageCounters(body);
+  rejectClientSuppliedBillingFields(body);
+
+  const forbiddenManual = hasForbiddenKeys(body, FORBIDDEN_MANUAL_PAYMENT_FIELDS);
+  if (forbiddenManual) {
+    throw new AppError(
+      `Client-supplied field "${forbiddenManual}" is not permitted; pricing, status, and approval dates are controlled by the server`,
+      400,
+      'VALIDATION_ERROR',
+    );
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new AppError('Payment request payload must be a valid form/JSON object', 400, 'VALIDATION_ERROR');
+  }
+
+  const record = body as Record<string, unknown>;
+  const rawPlan = record.plan;
+  if (rawPlan !== 'pro' && rawPlan !== 'premium') {
+    throw new AppError('Field "plan" must be one of: pro, premium', 400, 'VALIDATION_ERROR');
+  }
+
+  const rawInterval = record.billingInterval;
+  if (rawInterval !== 'monthly' && rawInterval !== 'yearly') {
+    throw new AppError('Field "billingInterval" must be one of: monthly, yearly', 400, 'VALIDATION_ERROR');
+  }
+
+  const rawTxn = record.transactionId;
+  if (typeof rawTxn !== 'string' || rawTxn.trim().length < 6) {
+    throw new AppError(
+      'UPI transaction / reference ID must be at least 6 characters',
+      400,
+      'VALIDATION_ERROR',
+    );
+  }
+  const transactionId = rawTxn.trim();
+  const normalizedTransactionId = normalizeTransactionReference(transactionId);
+  if (
+    normalizedTransactionId.length < 6 ||
+    normalizedTransactionId.length > 100 ||
+    !/^[A-Z0-9._/-]+$/.test(normalizedTransactionId)
+  ) {
+    throw new AppError(
+      'UPI transaction / reference ID must be 6-100 alphanumeric characters (., _, /, - allowed)',
+      400,
+      'VALIDATION_ERROR',
+    );
+  }
+
+  const rawDate = record.paymentDate;
+  if (typeof rawDate !== 'string' || rawDate.trim().length === 0) {
+    throw new AppError('Payment date is required', 400, 'VALIDATION_ERROR');
+  }
+  const parsedDate = new Date(rawDate.trim());
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw new AppError('Payment date must be a valid date (YYYY-MM-DD)', 400, 'VALIDATION_ERROR');
+  }
+
+  const nowMs = Date.now();
+  const maxFutureMs = nowMs + 36 * 60 * 60 * 1000;
+  const minPastMs = nowMs - 90 * 24 * 60 * 60 * 1000;
+  if (parsedDate.getTime() > maxFutureMs || parsedDate.getTime() < minPastMs) {
+    throw new AppError(
+      'Payment date must be within the last 90 days and not in the future',
+      400,
+      'VALIDATION_ERROR',
+    );
+  }
+
+  let customerNote: string | null = null;
+  if (record.customerNote !== undefined && record.customerNote !== null) {
+    if (typeof record.customerNote !== 'string') {
+      throw new AppError('Field "customerNote" must be a string', 400, 'VALIDATION_ERROR');
+    }
+    const trimmed = record.customerNote.trim();
+    if (trimmed.length > 500) {
+      throw new AppError('Customer note must not exceed 500 characters', 400, 'VALIDATION_ERROR');
+    }
+    customerNote = trimmed.length > 0 ? trimmed : null;
+  }
+
+  return {
+    plan: rawPlan,
+    billingInterval: rawInterval,
+    transactionId,
+    normalizedTransactionId,
+    paymentDate: parsedDate,
+    customerNote,
+  };
+}
+
+export function validateAdminApprovalPayload(body: unknown): { readonly adminNotes: string | null } {
+  rejectClientSuppliedUserId(body);
+
+  if (body === undefined || body === null) {
+    return { adminNotes: null };
+  }
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    throw new AppError('Request body must be a JSON object', 400, 'VALIDATION_ERROR');
+  }
+  const rawNotes = (body as Record<string, unknown>).adminNotes;
+  if (rawNotes === undefined || rawNotes === null) {
+    return { adminNotes: null };
+  }
+  if (typeof rawNotes !== 'string') {
+    throw new AppError('Field "adminNotes" must be a string', 400, 'VALIDATION_ERROR');
+  }
+  const trimmed = rawNotes.trim();
+  if (trimmed.length > 500) {
+    throw new AppError('Field "adminNotes" must not exceed 500 characters', 400, 'VALIDATION_ERROR');
+  }
+  return { adminNotes: trimmed.length > 0 ? trimmed : null };
+}
+
+export function validateAdminRejectionPayload(body: unknown): {
+  readonly reason: string;
+  readonly adminNotes: string | null;
+} {
+  rejectClientSuppliedUserId(body);
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new AppError('Request body must contain a rejection "reason"', 400, 'VALIDATION_ERROR');
+  }
+  const record = body as Record<string, unknown>;
+  if (typeof record.reason !== 'string' || record.reason.trim().length < 3) {
+    throw new AppError('Field "reason" must be at least 3 characters', 400, 'VALIDATION_ERROR');
+  }
+  const reason = record.reason.trim();
+  if (reason.length > 500) {
+    throw new AppError('Field "reason" must not exceed 500 characters', 400, 'VALIDATION_ERROR');
+  }
+
+  const { adminNotes } = validateAdminApprovalPayload({ adminNotes: record.adminNotes });
+  return { reason, adminNotes };
+}
+
+export function validateAdminPaymentListQuery(query: Record<string, unknown>): {
+  readonly status: 'all' | 'pending' | 'approved' | 'rejected';
+  readonly search: string;
+  readonly page: number;
+  readonly limit: number;
+} {
+  const { page, limit } = parsePaginationParams(query, 20, 100);
+  const rawStatus = query.status;
+  let status: 'all' | 'pending' | 'approved' | 'rejected' = 'all';
+  if (rawStatus !== undefined) {
+    if (
+      rawStatus !== 'all' &&
+      rawStatus !== 'pending' &&
+      rawStatus !== 'approved' &&
+      rawStatus !== 'rejected'
+    ) {
+      throw new AppError(
+        'Query parameter "status" must be one of: all, pending, approved, rejected',
+        400,
+        'VALIDATION_ERROR',
+      );
+    }
+    status = rawStatus;
+  }
+
+  const rawSearch = query.search;
+  let search = '';
+  if (rawSearch !== undefined) {
+    if (typeof rawSearch !== 'string') {
+      throw new AppError('Query parameter "search" must be a string', 400, 'VALIDATION_ERROR');
+    }
+    search = rawSearch.trim().slice(0, 80);
+  }
+
+  return { status, search, page, limit };
 }

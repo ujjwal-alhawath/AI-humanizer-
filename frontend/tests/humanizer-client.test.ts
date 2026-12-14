@@ -12,7 +12,14 @@ import {
   verifyBillingPayment,
 } from "../src/lib/api-client";
 import { mapHumanizerError } from "../src/lib/humanizer-errors";
-import { formatRupeesFromPaise } from "../src/lib/plans";
+import {
+  formatRupeesAmountOnly,
+  formatRupeesFromPaise,
+  FREE_PLAN,
+  getPlanPricingForInterval,
+  PREMIUM_PLAN,
+  PRO_PLAN,
+} from "../src/lib/plans";
 import { computeTextMetrics } from "../src/lib/text-metrics";
 
 test("humanizeTextRequest sends authenticated POST /humanize and parses response", async (t) => {
@@ -205,8 +212,11 @@ test("mapHumanizerError handles auth, quota exhaustion, provider failure, timeou
 });
 
 test("Razorpay billing client APIs and currency formatting behave cleanly", async (t) => {
-  assert.equal(formatRupeesFromPaise(19900, "INR"), "₹199/month");
   assert.equal(formatRupeesFromPaise(39900, "INR"), "₹399/month");
+  assert.equal(formatRupeesFromPaise(69900, "INR"), "₹699/month");
+  assert.equal(formatRupeesFromPaise(299900, "INR", "yearly"), "₹2,999/year");
+  assert.equal(formatRupeesFromPaise(599900, "INR", "yearly"), "₹5,999/year");
+  assert.equal(formatRupeesAmountOnly(299900, "INR"), "₹2,999");
 
   const originalFetch = globalThis.fetch;
   t.after(() => {
@@ -230,10 +240,13 @@ test("Razorpay billing client APIs and currency formatting behave cleanly", asyn
                 name: "Pro",
                 wordLimit: 30000,
                 quotaWindow: "monthly",
-                pricePaise: 19900,
+                pricePaise: 39900,
+                yearlyPricePaise: 299900,
                 currency: "INR",
-                displayPrice: "₹199/month",
+                displayPrice: "₹399/month",
+                yearlyDisplayPrice: "₹2,999/year",
                 checkoutAvailable: true,
+                yearlyCheckoutAvailable: true,
               },
             ],
           },
@@ -302,11 +315,16 @@ test("Razorpay billing client APIs and currency formatting behave cleanly", asyn
   }) as typeof fetch;
 
   const plans = await fetchBillingPlans();
-  assert.equal(plans.plans[0]?.pricePaise, 19900);
+  assert.equal(plans.plans[0]?.pricePaise, 39900);
+  assert.equal(plans.plans[0]?.yearlyPricePaise, 299900);
 
-  const checkout = await createBillingCheckout("jwt_billing", "pro");
+  const checkout = await createBillingCheckout("jwt_billing", "pro", "yearly");
   assert.equal(checkout.subscriptionId, "sub_abc123");
   assert.equal(calls[1]?.auth, "Bearer jwt_billing");
+  assert.deepEqual(JSON.parse(calls[1]?.body ?? "{}"), {
+    plan: "pro",
+    billingInterval: "yearly",
+  });
 
   const verified = await verifyBillingPayment("jwt_billing", {
     razorpay_payment_id: "pay_xyz",
@@ -383,4 +401,39 @@ test("getApiBaseUrl refuses localhost fallback in production when NEXT_PUBLIC_AP
     () => fetchBillingPlans(),
     (err: unknown) => err instanceof BackendApiError && err.code === "API_URL_NOT_CONFIGURED",
   );
+});
+
+test("Centralized plan catalog exposes updated Monthly and Yearly prices with Free preserved", () => {
+  assert.equal(FREE_PLAN.wordLimit, 300);
+  assert.equal(PRO_PLAN.wordLimit, 30_000);
+  assert.equal(PREMIUM_PLAN.wordLimit, 100_000);
+
+  const freeMonthly = getPlanPricingForInterval(FREE_PLAN, "monthly");
+  const freeYearly = getPlanPricingForInterval(FREE_PLAN, "yearly");
+  assert.equal(freeMonthly.displayPrice, "₹0");
+  assert.equal(freeYearly.displayPrice, "₹0");
+  assert.equal(freeMonthly.periodSuffix, null);
+  assert.equal(freeYearly.periodSuffix, null);
+
+  const proMonthly = getPlanPricingForInterval(PRO_PLAN, "monthly");
+  const proYearly = getPlanPricingForInterval(PRO_PLAN, "yearly");
+  assert.equal(proMonthly.pricePaise, 39_900);
+  assert.equal(proMonthly.amountText, "₹399");
+  assert.equal(proMonthly.periodSuffix, "/month");
+  assert.equal(proMonthly.displayPrice, "₹399/month");
+  assert.equal(proYearly.pricePaise, 299_900);
+  assert.equal(proYearly.amountText, "₹2,999");
+  assert.equal(proYearly.periodSuffix, "/year");
+  assert.equal(proYearly.displayPrice, "₹2,999/year");
+
+  const premMonthly = getPlanPricingForInterval(PREMIUM_PLAN, "monthly");
+  const premYearly = getPlanPricingForInterval(PREMIUM_PLAN, "yearly");
+  assert.equal(premMonthly.pricePaise, 69_900);
+  assert.equal(premMonthly.amountText, "₹699");
+  assert.equal(premMonthly.periodSuffix, "/month");
+  assert.equal(premMonthly.displayPrice, "₹699/month");
+  assert.equal(premYearly.pricePaise, 599_900);
+  assert.equal(premYearly.amountText, "₹5,999");
+  assert.equal(premYearly.periodSuffix, "/year");
+  assert.equal(premYearly.displayPrice, "₹5,999/year");
 });

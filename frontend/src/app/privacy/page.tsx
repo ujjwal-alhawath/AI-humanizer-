@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 
 export const metadata: Metadata = {
@@ -11,11 +10,13 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6">
-      <Badge variant="outline" className="mb-4">
-        Draft Operational Policy · Pending Formal Legal Review
-      </Badge>
-      <h1 className="text-3xl font-semibold tracking-tight">Privacy Policy</h1>
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <p className="text-xs font-medium text-muted-foreground">
+        Draft operational policy &middot; Pending formal legal review
+      </p>
+      <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-foreground">
+        Privacy Policy
+      </h1>
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
         Humanize AI collects and processes only the account details and submitted text
         required to authenticate sessions, enforce word quotas, generate AI rewrites, and
@@ -23,7 +24,7 @@ export default function PrivacyPage() {
         these disclosures against all jurisdictions where users reside.
       </p>
 
-      <div className="mt-8 space-y-6 text-sm leading-relaxed text-muted-foreground">
+      <div className="mt-8 space-y-6 border-t border-border pt-6 text-sm leading-relaxed text-muted-foreground">
         <section>
           <h2 className="text-base font-semibold text-foreground">
             1. Authentication &amp; Account Records

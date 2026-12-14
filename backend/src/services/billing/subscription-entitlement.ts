@@ -1,5 +1,10 @@
 import { env } from '../../config/env.js';
-import { SUBSCRIPTION_PLANS, type PlanId, type QuotaWindow } from '../../config/plans.js';
+import {
+  SUBSCRIPTION_PLANS,
+  type BillingInterval,
+  type PlanId,
+  type QuotaWindow,
+} from '../../config/plans.js';
 import type { ISubscription, IUser, SubscriptionStatus } from '../../models/index.js';
 
 export interface EffectiveEntitlement {
@@ -13,8 +18,73 @@ export interface EffectiveEntitlement {
 }
 
 /**
+ * Adds calendar months in UTC without day-of-month rollover bugs
+ * (e.g. 14 Dec 2026 + 1 month -> 14 Jan 2027; + 12 months -> 14 Dec 2027;
+ * 31 Jan + 1 month -> 28/29 Feb).
+ */
+export function addUtcBillingMonths(startDate: Date, months: number): Date {
+  const startYear = startDate.getUTCFullYear();
+  const startMonth = startDate.getUTCMonth();
+  const startDay = startDate.getUTCDate();
+
+  const totalMonths = startYear * 12 + startMonth + months;
+  const targetYear = Math.floor(totalMonths / 12);
+  const targetMonth = totalMonths % 12;
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(startDay, lastDayOfTargetMonth);
+
+  return new Date(
+    Date.UTC(
+      targetYear,
+      targetMonth,
+      clampedDay,
+      startDate.getUTCHours(),
+      startDate.getUTCMinutes(),
+      startDate.getUTCSeconds(),
+      startDate.getUTCMilliseconds(),
+    ),
+  );
+}
+
+/**
+ * Counts elapsed full UTC calendar months since subscription start so yearly plans
+ * automatically rotate into a fresh monthly word-allowance bucket every billing month.
+ */
+export function countElapsedUtcBillingMonths(startDate: Date, now: Date): number {
+  const nowMs = now.getTime();
+  if (nowMs <= startDate.getTime()) {
+    return 0;
+  }
+
+  let elapsed = 0;
+  while (elapsed < 120) {
+    const nextBoundary = addUtcBillingMonths(startDate, elapsed + 1);
+    if (nextBoundary.getTime() <= nowMs) {
+      elapsed += 1;
+    } else {
+      break;
+    }
+  }
+  return elapsed;
+}
+
+function resolveManualCycleKey(
+  rawCycleKey: string,
+  billingInterval: BillingInterval | null | undefined,
+  periodStart: Date,
+  now: Date,
+): string {
+  const baseKey = rawCycleKey.trim().replace(/:m\d+$/i, '');
+  if (billingInterval === 'yearly') {
+    const monthOffset = Math.min(11, countElapsedUtcBillingMonths(new Date(periodStart), now));
+    return `${baseKey}:m${monthOffset}`;
+  }
+  return `${baseKey}:m0`;
+}
+
+/**
  * Authoritative entitlement resolver enforcing Free lifetime limits and paid
- * Razorpay billing-cycle windows, including grace-until-cycle-end cancellations.
+ * billing-cycle windows (Razorpay or manual verification), including expiry checks.
  */
 export function resolveActiveSubscriptionEntitlement(
   user: Pick<IUser, 'plan' | 'freeWordLimit'>,
@@ -22,6 +92,8 @@ export function resolveActiveSubscriptionEntitlement(
     ISubscription,
     | 'plan'
     | 'status'
+    | 'billingInterval'
+    | 'paymentSource'
     | 'monthlyWordLimit'
     | 'currentPeriodStart'
     | 'currentPeriodEnd'
@@ -57,10 +129,21 @@ export function resolveActiveSubscriptionEntitlement(
     : null;
   const isPeriodExpired = periodEndMs !== null && periodEndMs <= now.getTime();
 
-  const billingPeriod =
+  const rawKey =
     subscription.billingCycleKey && subscription.billingCycleKey.trim().length > 0
       ? subscription.billingCycleKey.trim()
-      : now.toISOString().slice(0, 7);
+      : null;
+
+  const billingPeriod = rawKey
+    ? subscription.paymentSource === 'manual' || rawKey.startsWith('manual_')
+      ? resolveManualCycleKey(
+          rawKey,
+          subscription.billingInterval,
+          subscription.currentPeriodStart,
+          now,
+        )
+      : rawKey
+    : now.toISOString().slice(0, 7);
 
   if (isPeriodExpired || subscription.status === 'expired') {
     return {

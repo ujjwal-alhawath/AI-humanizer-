@@ -28,35 +28,27 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   },
   {
     id: "live-ai-billing",
-    question: "How do live AI rewriting, saved history, and subscriptions work right now?",
+    question: "How do subscriptions and saved history work?",
     answer:
-      "Authenticated accounts can rewrite text immediately using our live AI pipeline, track verified word allowances, and review saved humanization history in MongoDB. Monthly Pro and Premium Razorpay subscription code is integrated and activates automatically once live merchant billing credentials are enabled.",
+      "Signed-in accounts can rewrite text immediately and review past revisions in their dashboard. Paid monthly and yearly subscriptions activate once live checkout is enabled for your workspace.",
   },
   {
     id: "tones-available",
     question: "Which writing tones are supported in the editor?",
     answer:
-      "You can select between Natural, Professional, Academic, and Friendly tones alongside length calibration (Concise, Balanced, or Expanded).",
+      "You can choose between Natural, Professional, Academic, and Friendly tones alongside Concise, Balanced, or Expanded output length.",
   },
 ];
 
 export function FaqSection() {
   return (
-    <section id="faq" className="border-t border-border/70 bg-muted/20 py-16 sm:py-20">
+    <section id="faq" className="scroll-mt-16 border-t border-border bg-background py-14 sm:py-16">
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
-        <div className="text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-            FAQ
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-            Frequently asked questions
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Clear answers about allowances, tone modes, and platform roadmap.
-          </p>
-        </div>
+        <h2 className="text-center font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          Frequently asked questions
+        </h2>
 
-        <div className="mt-8 rounded-xl border border-border/80 bg-card px-5 py-2 shadow-xs">
+        <div className="mt-8 rounded-lg border border-border bg-card px-5 py-1">
           <Accordion multiple={false}>
             {FAQ_ITEMS.map((item) => (
               <AccordionItem key={item.id} value={item.id}>

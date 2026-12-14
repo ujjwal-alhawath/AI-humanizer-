@@ -8,26 +8,15 @@ import {
   Check,
   ClipboardPaste,
   Copy,
-  FileText,
-  Gauge,
+  Feather,
   Info,
   Loader2,
-  Lock,
   RefreshCw,
   RotateCcw,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { HistoryBrowser } from "@/components/history/history-browser";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -603,238 +592,102 @@ function HumanizerEditorView({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Live Credit & Account Status Bar */}
-      <Card className="border-border/80 shadow-xs">
-        <CardContent className="flex flex-col gap-4 pt-1 md:flex-row md:items-center md:justify-between">
-          {!isLoaded ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-              Checking authentication status...
-            </div>
-          ) : !isSignedIn ? (
-            <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-2.5">
-                <Lock className="mt-0.5 size-4 shrink-0 text-indigo-600" />
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Sign in to unlock AI rewriting &amp; credit tracking
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Free accounts start with {FREE_PLAN.quotaLabel}. All deductions and
-                    history are verified securely on the server.
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Link
-                  href="/sign-in?redirect_url=/humanizer"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  Sign in
-                </Link>
-                <Link
-                  href="/sign-up?redirect_url=/humanizer"
-                  className={buttonVariants({ size: "sm" })}
-                >
-                  Create Free Account
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex flex-1 flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">
-                    {quota ? `${quota.planName} Plan` : "Loading Plan..."}
-                  </Badge>
-                  {quota && (
-                    <Badge variant="outline" className="font-normal">
-                      {quota.quotaLabel}
-                    </Badge>
-                  )}
-                  {quota && (
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      <strong className="text-foreground">
-                        {quota.remainingWords.toLocaleString()}
-                      </strong>{" "}
-                      words remaining ·{" "}
-                      {quota.wordsUsed.toLocaleString()} /{" "}
-                      {quota.wordLimit.toLocaleString()} used ({quota.usagePercentage}%)
-                    </span>
-                  )}
-                  {quotaError && (
-                    <span className="text-xs text-amber-700">{quotaError}</span>
-                  )}
-                </div>
-
-                <Progress
-                  value={quota?.usagePercentage ?? 0}
-                  aria-label="Account word credit usage"
-                  className="max-w-xl"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={quotaLoading || isSubmitting}
-                  onClick={() => void syncAccountData(historyPage)}
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${quotaLoading ? "animate-spin" : ""}`}
-                  />
-                  Sync Credits
-                </Button>
-                <Link
-                  href="/dashboard"
-                  className={buttonVariants({ variant: "ghost", size: "sm" })}
-                >
-                  <Gauge className="size-3.5" />
-                  Dashboard
-                </Link>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Control Toolbar */}
-      <Card className="border-border/80 shadow-xs">
-        <CardContent className="flex flex-col gap-3 pt-1">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="grid gap-4 sm:grid-cols-2 lg:flex lg:items-end lg:gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="writing-tone-select"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Writing Tone
-                </label>
-                <Select
-                  value={tone}
-                  disabled={isSubmitting}
-                  onValueChange={(value) => {
-                    if (value) setTone(value as WritingToneLabel);
-                  }}
-                >
-                  <SelectTrigger id="writing-tone-select" className="w-full sm:w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TONE_OPTIONS.map((option) => (
-                      <SelectItem key={option.label} value={option.label}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="writing-length-select"
-                  className="text-xs font-medium text-muted-foreground"
-                >
-                  Output Length
-                </label>
-                <Select
-                  value={length}
-                  disabled={isSubmitting}
-                  onValueChange={(value) => {
-                    if (value) setLength(value as WritingLengthLabel);
-                  }}
-                >
-                  <SelectTrigger id="writing-length-select" className="w-full sm:w-44">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {LENGTH_OPTIONS.map((option) => (
-                      <SelectItem key={option.label} value={option.label}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={handleInsertSample}
+    <div className="flex flex-col gap-5">
+      {/* Compact Account & Word Balance Strip */}
+      <div className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        {!isLoaded ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="size-3.5 animate-spin" />
+            Checking session...
+          </div>
+        ) : !isSignedIn ? (
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              <strong className="font-medium text-foreground">Sign in to humanize text</strong>{" "}
+              &middot; Free accounts include {FREE_PLAN.quotaLabel}.
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/sign-in?redirect_url=/humanizer"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                <FileText className="size-3.5" />
-                Insert Sample
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => void handlePaste()}
+                Sign in
+              </Link>
+              <Link
+                href="/sign-up?redirect_url=/humanizer"
+                className={buttonVariants({ size: "sm" })}
               >
-                <ClipboardPaste className="size-3.5" />
-                Paste
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleClear}
-                disabled={
-                  isSubmitting ||
-                  (sourceText.length === 0 &&
-                    rewriteResult === null &&
-                    errorFeedback === null &&
-                    infoNotice === null)
-                }
-              >
-                <Trash2 className="size-3.5" />
-                Clear
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => void handleHumanize()}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    Humanizing...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="size-3.5" />
-                    Humanize Text
-                  </>
-                )}
-              </Button>
+                Create free account
+              </Link>
             </div>
           </div>
+        ) : (
+          <>
+            <div className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="font-medium text-foreground">
+                {quota ? `${quota.planName} plan` : "Loading plan..."}
+              </span>
+              {quota && (
+                <>
+                  <span className="text-muted-foreground tabular-nums">
+                    <strong className="font-medium text-foreground">
+                      {quota.remainingWords.toLocaleString()}
+                    </strong>{" "}
+                    words remaining ({quota.wordsUsed.toLocaleString()} /{" "}
+                    {quota.wordLimit.toLocaleString()} used)
+                  </span>
+                  <div className="w-28 sm:w-36">
+                    <Progress
+                      value={quota.usagePercentage}
+                      aria-label="Account word credit usage"
+                    />
+                  </div>
+                </>
+              )}
+              {quotaError && <span className="text-amber-700">{quotaError}</span>}
+            </div>
 
-          <p className="text-xs text-muted-foreground">
-            {selectedToneMeta.description} · {selectedLengthMeta.description}
-          </p>
-        </CardContent>
-      </Card>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={quotaLoading || isSubmitting}
+                onClick={() => void syncAccountData(historyPage)}
+                className="h-7 px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${quotaLoading ? "animate-spin" : ""}`}
+                />
+                Refresh
+              </Button>
+              {quota?.plan === "free" && (
+                <Link
+                  href="/pricing"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                    className: "h-7 px-2.5 text-xs",
+                  })}
+                >
+                  Upgrade
+                </Link>
+              )}
+            </div>
+          </>
+        )}
+      </div>
 
       {/* Error & Validation Banners */}
       {errorFeedback && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-destructive/35 bg-destructive/5 px-4 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-lg border border-destructive/35 bg-destructive/5 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
             <div>
-              <p className="font-semibold text-foreground">{errorFeedback.title}</p>
+              <p className="font-medium text-foreground">{errorFeedback.title}</p>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                 {errorFeedback.message}
               </p>
@@ -877,57 +730,178 @@ function HumanizerEditorView({
       {infoNotice && !errorFeedback && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-50/70 px-4 py-3 text-sm text-amber-950"
+          className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-950"
         >
-          <Info className="mt-0.5 size-4 shrink-0 text-amber-700" />
+          <Info className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
           <p className="leading-relaxed">{infoNotice}</p>
         </div>
       )}
 
-      {/* Side-by-Side Comparison Workspace */}
-      <div ref={editorSectionRef} className="grid gap-5 lg:grid-cols-2">
-        {/* Original Text Editor */}
-        <Card className="flex flex-col border-border/80 shadow-xs">
-          <CardHeader className="border-b pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
-              <div className="min-w-0">
-                <CardTitle className="text-base">Original Text</CardTitle>
-                <CardDescription>
-                  Paste or write the text you want refined
-                </CardDescription>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge
-                  variant={exceedsRequestCap ? "destructive" : "secondary"}
-                  className="font-mono tabular-nums"
+      {/* Unified Editor Shell */}
+      <div
+        ref={editorSectionRef}
+        className="overflow-hidden rounded-lg border border-border bg-card shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+      >
+        {/* Integrated Toolbar */}
+        <div className="flex flex-col gap-3 border-b border-border bg-muted/25 px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center sm:gap-4">
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="writing-tone-select"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Tone
+              </label>
+              <Select
+                value={tone}
+                disabled={isSubmitting}
+                onValueChange={(value) => {
+                  if (value) setTone(value as WritingToneLabel);
+                }}
+              >
+                <SelectTrigger id="writing-tone-select" size="sm" className="w-full sm:w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TONE_OPTIONS.map((option) => (
+                    <SelectItem key={option.label} value={option.label}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="writing-length-select"
+                className="text-xs font-medium text-muted-foreground"
+              >
+                Length
+              </label>
+              <Select
+                value={length}
+                disabled={isSubmitting}
+                onValueChange={(value) => {
+                  if (value) setLength(value as WritingLengthLabel);
+                }}
+              >
+                <SelectTrigger id="writing-length-select" size="sm" className="w-full sm:w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {LENGTH_OPTIONS.map((option) => (
+                    <SelectItem key={option.label} value={option.label}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={handleInsertSample}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                Sample
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => void handlePaste()}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <ClipboardPaste className="size-3.5" />
+                Paste
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleClear}
+                disabled={
+                  isSubmitting ||
+                  (sourceText.length === 0 &&
+                    rewriteResult === null &&
+                    errorFeedback === null &&
+                    infoNotice === null)
+                }
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <Trash2 className="size-3.5" />
+                Clear
+              </Button>
+            </div>
+
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => void handleHumanize()}
+              className="px-4"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Humanizing...
+                </>
+              ) : (
+                <>
+                  <Feather className="size-3.5" />
+                  Humanize
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+
+        {/* Split Editor Panes */}
+        <div className="grid divide-y divide-border lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+          {/* Original Input Pane */}
+          <div className="flex flex-col bg-card">
+            <div className="flex items-center justify-between border-b border-border/60 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-foreground">Original</span>
+                <span
+                  className={`tabular-nums ${
+                    exceedsRequestCap ? "font-medium text-destructive" : "text-muted-foreground"
+                  }`}
                 >
                   {metrics.words} {metrics.words === 1 ? "word" : "words"}
-                </Badge>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={metrics.words === 0}
-                  onClick={() => void handleCopy(sourceText, "source")}
-                  aria-label="Copy original text"
-                >
-                  {copiedTarget === "source" ? (
-                    <>
-                      <Check className="size-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3.5" />
-                      Copy
-                    </>
-                  )}
-                </Button>
+                </span>
               </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={metrics.words === 0}
+                onClick={() => void handleCopy(sourceText, "source")}
+                aria-label="Copy original text"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                {copiedTarget === "source" ? (
+                  <>
+                    <Check className="size-3 text-emerald-600" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3" />
+                    Copy
+                  </>
+                )}
+              </Button>
             </div>
-          </CardHeader>
 
-          <CardContent className="flex flex-1 flex-col gap-3 pt-4">
             <label htmlFor="source-text-input" className="sr-only">
               Original text to humanize
             </label>
@@ -941,95 +915,76 @@ function HumanizerEditorView({
                 setSourceText(event.target.value);
                 if (infoNotice) setInfoNotice(null);
               }}
-              placeholder="Paste robotic, overly formal, or repetitive text here..."
-              className="min-h-[280px] flex-1 resize-y rounded-lg border-border/80 bg-background p-3.5 text-sm leading-relaxed"
+              placeholder="Paste robotic, stiff, or generic text here..."
+              className="min-h-[300px] flex-1 resize-none rounded-none border-0 bg-transparent p-4 text-sm leading-relaxed shadow-none focus-visible:border-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35 sm:min-h-[340px]"
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center gap-3 tabular-nums">
-                <span>{metrics.characters} characters</span>
-                <span>{metrics.sentences} sentences</span>
-                <span>
-                  {metrics.readingMinutes > 0
-                    ? `~${metrics.readingMinutes} min read`
-                    : "0 min read"}
-                </span>
-              </div>
+            <div className="flex items-center justify-between gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
+              <span className="tabular-nums">{metrics.characters.toLocaleString()} chars</span>
               {exceedsRequestCap ? (
                 <span id="source-text-limit-hint" className="font-medium text-destructive">
-                  Exceeds {MAX_WORDS_PER_REQUEST.toLocaleString()}-word limit per request
+                  Exceeds {MAX_WORDS_PER_REQUEST.toLocaleString()}-word limit
                 </span>
               ) : exceedsVisibleCredits ? (
                 <span id="source-text-limit-hint" className="font-medium text-amber-700">
-                  Exceeds remaining allowance ({quota?.remainingWords.toLocaleString()} words)
+                  Exceeds {quota?.remainingWords.toLocaleString()} words remaining
                 </span>
               ) : (
                 <span id="source-text-limit-hint">
-                  Max {MAX_WORDS_PER_REQUEST.toLocaleString()} words / request
+                  Max {MAX_WORDS_PER_REQUEST.toLocaleString()} words
                 </span>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        {/* Humanized Output Comparison Pane */}
-        <Card className="flex flex-col border-border/80 bg-muted/15 shadow-xs">
-          <CardHeader className="border-b pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
-              <div className="min-w-0">
-                <CardTitle className="text-base">Rewritten Output</CardTitle>
-                <CardDescription>
-                  Meaning-preserved natural version for comparison
-                </CardDescription>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge variant="outline" className="font-mono tabular-nums">
+          {/* Humanized Output Pane */}
+          <div className="flex flex-col bg-muted/15">
+            <div className="flex items-center justify-between border-b border-border/60 px-4 py-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-medium text-foreground">Rewritten</span>
+                <span className="text-muted-foreground tabular-nums">
                   {outputMetrics.words} {outputMetrics.words === 1 ? "word" : "words"}
-                </Badge>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={rewrittenText.length === 0 || isSubmitting}
-                  onClick={() => void handleCopy(rewrittenText, "output")}
-                  aria-label="Copy rewritten output"
-                >
-                  {copiedTarget === "output" ? (
-                    <>
-                      <Check className="size-3.5 text-emerald-600" />
-                      Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="size-3.5" />
-                      Copy Output
-                    </>
-                  )}
-                </Button>
+                </span>
               </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={rewrittenText.length === 0 || isSubmitting}
+                onClick={() => void handleCopy(rewrittenText, "output")}
+                aria-label="Copy rewritten output"
+                className="text-muted-foreground hover:text-foreground"
+              >
+                {copiedTarget === "output" ? (
+                  <>
+                    <Check className="size-3 text-emerald-600" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="size-3" />
+                    Copy
+                  </>
+                )}
+              </Button>
             </div>
-          </CardHeader>
 
-          <CardContent className="flex flex-1 flex-col justify-between gap-3 pt-4">
             {isSubmitting ? (
               <div
                 role="status"
                 aria-live="polite"
-                className="flex min-h-[280px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-background/80 p-6 text-center"
+                className="flex min-h-[300px] flex-1 flex-col items-center justify-center p-6 text-center sm:min-h-[340px]"
               >
-                <div className="flex size-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                  <Loader2 className="size-5 animate-spin" />
-                </div>
-                <h3 className="mt-4 text-sm font-semibold text-foreground">
-                  Rewriting in {tone} tone ({length} length)...
-                </h3>
-                <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  Improving natural readability while keeping your facts, figures, and meaning
-                  intact. Do not refresh or double-submit.
+                <Loader2 className="size-5 animate-spin text-primary" />
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  Rewriting in {tone} tone...
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Preserving meaning and factual details.
                 </p>
               </div>
             ) : rewriteResult ? (
-              <div className="flex flex-1 flex-col gap-3">
+              <>
                 <label htmlFor="rewritten-text-output" className="sr-only">
                   Rewritten text output
                 </label>
@@ -1037,69 +992,42 @@ function HumanizerEditorView({
                   id="rewritten-text-output"
                   readOnly
                   value={rewriteResult.humanizedText}
-                  className="min-h-[280px] flex-1 resize-y rounded-lg border-border/80 bg-background p-3.5 text-sm leading-relaxed"
+                  className="min-h-[300px] flex-1 resize-none rounded-none border-0 bg-transparent p-4 text-sm leading-relaxed shadow-none focus-visible:border-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/35 sm:min-h-[340px]"
                 />
-              </div>
+              </>
             ) : (
-              <div className="flex min-h-[280px] flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-background/70 p-6 text-center">
-                <div className="flex size-11 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-                  <Sparkles className="size-5" />
-                </div>
-                <h3 className="mt-4 text-sm font-semibold text-foreground">
-                  Ready to Humanize
-                </h3>
-                <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                  Enter your text on the left, choose a tone and length, and click{" "}
-                  <strong>Humanize Text</strong> to generate a natural rewrite.
+              <div className="flex min-h-[300px] flex-1 items-center justify-center p-6 text-center sm:min-h-[340px]">
+                <p className="text-sm text-muted-foreground">
+                  Your humanized text will appear here.
                 </p>
-
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                  <Badge variant="secondary">Tone: {tone}</Badge>
-                  <Badge variant="secondary">Length: {length}</Badge>
-                  <Badge variant="outline" className="tabular-nums">
-                    Input: {metrics.words} words
-                  </Badge>
-                </div>
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
               {rewriteResult ? (
-                <div className="flex flex-wrap items-center gap-2.5 tabular-nums">
-                  <span>{outputMetrics.characters} characters</span>
-                  <span>
-                    {rewriteResult.originalWordCount} -&gt; {rewriteResult.outputWordCount}{" "}
-                    words
-                  </span>
-                  {rewriteResult.provider !== "history" && (
-                    <Badge variant="outline" className="text-[11px] font-normal">
-                      {rewriteResult.provider} · {rewriteResult.model}
-                    </Badge>
-                  )}
-                </div>
+                <span className="tabular-nums">
+                  {outputMetrics.characters.toLocaleString()} chars &middot;{" "}
+                  {rewriteResult.originalWordCount} &rarr; {rewriteResult.outputWordCount} words
+                </span>
               ) : (
-                <span>Strict fact &amp; meaning preservation enabled</span>
+                <span>Meaning and facts preserved</span>
               )}
               <Link
                 href="/pricing"
-                className={buttonVariants({
-                  variant: "link",
-                  size: "xs",
-                  className: "h-auto p-0 text-xs",
-                })}
+                className="text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
-                Compare word plans
+                View plans
               </Link>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      {/* Saved Account Humanization History */}
+      {/* Saved Account History */}
       {isSignedIn && (
         <HistoryBrowser
           title="Recent Rewrites"
-          description="Persisted rewrites synced from MongoDB — inspect original vs. humanized text or load a past draft"
+          description="Your saved revisions. Open any entry to inspect or load it back into the editor."
           items={historyData?.items ?? []}
           loading={historyLoading}
           error={historyError}

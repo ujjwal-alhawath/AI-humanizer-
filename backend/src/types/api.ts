@@ -1,7 +1,12 @@
-import type { PaidPlanId, PlanId, QuotaWindow } from '../config/plans.js';
+import type { BillingInterval, PaidPlanId, PlanId, QuotaWindow } from '../config/plans.js';
 import type {
+  EmailDeliveryStatus,
   HistoryTone,
+  ManualPaymentRequestStatus,
+  PaymentAuditAction,
+  PaymentAuditActorRole,
   PaymentRecordStatus,
+  SubscriptionPaymentSource,
   SubscriptionStatus,
 } from '../models/index.js';
 import type { HumanizeLength, HumanizeTone } from '../services/ai/humanizer.interface.js';
@@ -54,6 +59,7 @@ export interface UserProfileDto {
   readonly wordLimit: number;
   readonly remainingWords: number;
   readonly usagePercentage: number;
+  readonly isAdmin?: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -68,6 +74,8 @@ export interface UsageSummaryDto {
 export interface SubscriptionSummaryDto {
   readonly plan: PlanId;
   readonly status: SubscriptionStatus;
+  readonly billingInterval?: BillingInterval | null;
+  readonly paymentSource?: SubscriptionPaymentSource;
   readonly monthlyWordLimit: number;
   readonly currentPeriodStart: string;
   readonly currentPeriodEnd: string | null;
@@ -83,9 +91,12 @@ export interface BillingPlanDto {
   readonly wordLimit: number;
   readonly quotaWindow: QuotaWindow;
   readonly pricePaise: number;
+  readonly yearlyPricePaise: number;
   readonly currency: string;
   readonly displayPrice: string;
+  readonly yearlyDisplayPrice: string;
   readonly checkoutAvailable: boolean;
+  readonly yearlyCheckoutAvailable: boolean;
 }
 
 export interface PaymentHistoryItemDto {
@@ -96,6 +107,83 @@ export interface PaymentHistoryItemDto {
   readonly status: PaymentRecordStatus;
   readonly signatureVerified: boolean;
   readonly failureReason: string | null;
+  readonly createdAt: string;
+}
+
+export interface EmailDeliverySummaryDto {
+  readonly status: EmailDeliveryStatus;
+  readonly attempts: number;
+  readonly lastAttemptAt: string | null;
+  readonly sentAt: string | null;
+  readonly lastError: string | null;
+}
+
+export interface ManualPaymentConfigDto {
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly currentPlan: PlanId;
+  readonly upiId: string | null;
+  readonly upiConfigured: boolean;
+  readonly qrImageAvailable: boolean;
+  readonly bankDetailsConfigured: boolean;
+  readonly bankDetails: {
+    readonly accountName: string | null;
+    readonly accountNumber: string | null;
+    readonly ifsc: string | null;
+    readonly bankName: string | null;
+  } | null;
+  readonly plans: readonly BillingPlanDto[];
+}
+
+export interface ManualPaymentRequestDto {
+  readonly id: string;
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly plan: PaidPlanId;
+  readonly billingInterval: BillingInterval;
+  readonly expectedAmountPaise: number;
+  readonly expectedAmountInr: number;
+  readonly currency: string;
+  readonly monthlyWordAllowance: number;
+  readonly transactionId: string;
+  readonly paymentDate: string;
+  readonly customerNote: string | null;
+  readonly status: ManualPaymentRequestStatus;
+  readonly screenshotUrl: string;
+  readonly screenshotMimeType: string;
+  readonly screenshotSizeBytes: number;
+  readonly reviewedByAdminEmail: string | null;
+  readonly reviewedAt: string | null;
+  readonly rejectionReason: string | null;
+  readonly adminNotes: string | null;
+  readonly activatedStartAt: string | null;
+  readonly activatedExpiresAt: string | null;
+  readonly emailNotifications: {
+    readonly adminAlert: EmailDeliverySummaryDto;
+    readonly customerAcknowledgement: EmailDeliverySummaryDto;
+    readonly decisionEmail: EmailDeliverySummaryDto;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PaymentAuditLogDto {
+  readonly id: string;
+  readonly action: PaymentAuditAction;
+  readonly paymentRequestId: string | null;
+  readonly clerkUserId: string;
+  readonly actorClerkUserId: string;
+  readonly actorRole: PaymentAuditActorRole;
+  readonly actorEmail: string | null;
+  readonly plan: PlanId;
+  readonly billingInterval: BillingInterval | null;
+  readonly amountPaise: number;
+  readonly transactionId: string | null;
+  readonly previousPlan: PlanId | null;
+  readonly previousPeriodEnd: string | null;
+  readonly newPeriodStart: string | null;
+  readonly newPeriodEnd: string | null;
+  readonly reason: string | null;
   readonly createdAt: string;
 }
 
@@ -110,6 +198,7 @@ export interface BillingCheckoutDto {
   readonly subscriptionId: string;
   readonly plan: PaidPlanId;
   readonly planName: string;
+  readonly billingInterval: BillingInterval;
   readonly amountPaise: number;
   readonly currency: string;
   readonly wordLimit: number;
@@ -133,6 +222,83 @@ export interface HumanizationHistoryItemDto {
   readonly rewrittenText: string;
   readonly tone: HistoryTone;
   readonly wordCount: number;
+  readonly createdAt: string;
+}
+
+export interface EmailDeliverySummaryDto {
+  readonly status: EmailDeliveryStatus;
+  readonly attempts: number;
+  readonly lastAttemptAt: string | null;
+  readonly sentAt: string | null;
+  readonly lastError: string | null;
+}
+
+export interface ManualPaymentConfigDto {
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly currentPlan: PlanId;
+  readonly upiId: string | null;
+  readonly upiConfigured: boolean;
+  readonly qrImageAvailable: boolean;
+  readonly bankDetailsConfigured: boolean;
+  readonly bankDetails: {
+    readonly accountName: string | null;
+    readonly accountNumber: string | null;
+    readonly ifsc: string | null;
+    readonly bankName: string | null;
+  } | null;
+  readonly plans: readonly BillingPlanDto[];
+}
+
+export interface ManualPaymentRequestDto {
+  readonly id: string;
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly plan: PaidPlanId;
+  readonly billingInterval: BillingInterval;
+  readonly expectedAmountPaise: number;
+  readonly expectedAmountInr: number;
+  readonly currency: string;
+  readonly monthlyWordAllowance: number;
+  readonly transactionId: string;
+  readonly paymentDate: string;
+  readonly customerNote: string | null;
+  readonly status: ManualPaymentRequestStatus;
+  readonly screenshotUrl: string;
+  readonly screenshotMimeType: string;
+  readonly screenshotSizeBytes: number;
+  readonly reviewedByAdminEmail: string | null;
+  readonly reviewedAt: string | null;
+  readonly rejectionReason: string | null;
+  readonly adminNotes: string | null;
+  readonly activatedStartAt: string | null;
+  readonly activatedExpiresAt: string | null;
+  readonly emailNotifications: {
+    readonly adminAlert: EmailDeliverySummaryDto;
+    readonly customerAcknowledgement: EmailDeliverySummaryDto;
+    readonly decisionEmail: EmailDeliverySummaryDto;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PaymentAuditLogDto {
+  readonly id: string;
+  readonly action: PaymentAuditAction;
+  readonly paymentRequestId: string | null;
+  readonly clerkUserId: string;
+  readonly actorClerkUserId: string;
+  readonly actorRole: PaymentAuditActorRole;
+  readonly actorEmail: string | null;
+  readonly plan: PlanId;
+  readonly billingInterval: BillingInterval | null;
+  readonly amountPaise: number;
+  readonly transactionId: string | null;
+  readonly previousPlan: PlanId | null;
+  readonly previousPeriodEnd: string | null;
+  readonly newPeriodStart: string | null;
+  readonly newPeriodEnd: string | null;
+  readonly reason: string | null;
   readonly createdAt: string;
 }
 
@@ -160,5 +326,82 @@ export interface HumanizeResponseDto {
     readonly wordLimit: number;
     readonly remainingWords: number;
   };
+  readonly createdAt: string;
+}
+
+export interface EmailDeliverySummaryDto {
+  readonly status: EmailDeliveryStatus;
+  readonly attempts: number;
+  readonly lastAttemptAt: string | null;
+  readonly sentAt: string | null;
+  readonly lastError: string | null;
+}
+
+export interface ManualPaymentConfigDto {
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly currentPlan: PlanId;
+  readonly upiId: string | null;
+  readonly upiConfigured: boolean;
+  readonly qrImageAvailable: boolean;
+  readonly bankDetailsConfigured: boolean;
+  readonly bankDetails: {
+    readonly accountName: string | null;
+    readonly accountNumber: string | null;
+    readonly ifsc: string | null;
+    readonly bankName: string | null;
+  } | null;
+  readonly plans: readonly BillingPlanDto[];
+}
+
+export interface ManualPaymentRequestDto {
+  readonly id: string;
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly plan: PaidPlanId;
+  readonly billingInterval: BillingInterval;
+  readonly expectedAmountPaise: number;
+  readonly expectedAmountInr: number;
+  readonly currency: string;
+  readonly monthlyWordAllowance: number;
+  readonly transactionId: string;
+  readonly paymentDate: string;
+  readonly customerNote: string | null;
+  readonly status: ManualPaymentRequestStatus;
+  readonly screenshotUrl: string;
+  readonly screenshotMimeType: string;
+  readonly screenshotSizeBytes: number;
+  readonly reviewedByAdminEmail: string | null;
+  readonly reviewedAt: string | null;
+  readonly rejectionReason: string | null;
+  readonly adminNotes: string | null;
+  readonly activatedStartAt: string | null;
+  readonly activatedExpiresAt: string | null;
+  readonly emailNotifications: {
+    readonly adminAlert: EmailDeliverySummaryDto;
+    readonly customerAcknowledgement: EmailDeliverySummaryDto;
+    readonly decisionEmail: EmailDeliverySummaryDto;
+  };
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PaymentAuditLogDto {
+  readonly id: string;
+  readonly action: PaymentAuditAction;
+  readonly paymentRequestId: string | null;
+  readonly clerkUserId: string;
+  readonly actorClerkUserId: string;
+  readonly actorRole: PaymentAuditActorRole;
+  readonly actorEmail: string | null;
+  readonly plan: PlanId;
+  readonly billingInterval: BillingInterval | null;
+  readonly amountPaise: number;
+  readonly transactionId: string | null;
+  readonly previousPlan: PlanId | null;
+  readonly previousPeriodEnd: string | null;
+  readonly newPeriodStart: string | null;
+  readonly newPeriodEnd: string | null;
+  readonly reason: string | null;
   readonly createdAt: string;
 }

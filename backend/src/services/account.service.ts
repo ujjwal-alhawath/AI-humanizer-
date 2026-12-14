@@ -2,6 +2,7 @@ import { createClerkClient } from '@clerk/express';
 import type { Types } from 'mongoose';
 import { env } from '../config/env.js';
 import { SUBSCRIPTION_PLANS } from '../config/plans.js';
+import { isAuthorizedAdmin } from '../middleware/admin.middleware.js';
 import {
   HumanizationHistoryModel,
   SubscriptionModel,
@@ -23,6 +24,7 @@ import type {
 } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
 import { resolveActiveSubscriptionEntitlement } from './billing/subscription-entitlement.js';
+import { expirePaidSubscriptionAtomically } from './payments/subscription-expiry.service.js';
 
 export interface ResolvedClerkIdentity {
   readonly email: string;
@@ -162,6 +164,9 @@ export function toSubscriptionDto(subscription: ISubscription): SubscriptionSumm
   return {
     plan: subscription.plan,
     status: subscription.status,
+    billingInterval: subscription.billingInterval ?? null,
+    paymentSource:
+      subscription.paymentSource ?? (subscription.plan === 'free' ? 'free' : 'razorpay'),
     monthlyWordLimit: subscription.monthlyWordLimit,
     currentPeriodStart: subscription.currentPeriodStart.toISOString(),
     currentPeriodEnd: subscription.currentPeriodEnd
@@ -214,28 +219,13 @@ async function ensureBillingRecords(userDoc: UserDocument) {
 
   // Transition naturally expired paid periods back to Free while keeping history intact
   if (entitlement.isExpired && userDoc.plan !== 'free') {
-    const expiredStatus = subscription.status === 'cancelled' ? 'cancelled' : 'expired';
-    const [updatedSub] = await Promise.all([
-      SubscriptionModel.findOneAndUpdate(
-        { _id: subscription._id },
-        {
-          $set: {
-            plan: 'free',
-            status: expiredStatus,
-            monthlyWordLimit: 0,
-            cancelAtCycleEnd: false,
-            billingCycleKey: null,
-          },
-        },
-        { returnDocument: 'after' },
-      ),
-      UserModel.updateOne({ _id: userDoc._id }, { $set: { plan: 'free' } }),
-    ]);
-
-    userDoc.plan = 'free';
-    if (updatedSub) {
-      subscription = updatedSub;
-    }
+    const expiredResult = await expirePaidSubscriptionAtomically({
+      subscription,
+      userDoc,
+      actorRole: 'system',
+      actorClerkUserId: userDoc.clerkUserId,
+    });
+    subscription = expiredResult.updatedSubscription;
     entitlement = resolveActiveSubscriptionEntitlement(userDoc, subscription);
   }
 
@@ -309,12 +299,17 @@ export async function ensureUserInitialized(
   }
 
   const { subscription, usage } = await ensureBillingRecords(userDoc);
+  const adminStatus = await isAuthorizedAdmin(authContext, { identityResolver }).catch(() => false);
+  const profile = toUserProfileDto(userDoc, subscription, usage);
 
   return {
     created,
     userDoc,
     subscriptionDoc: subscription,
-    user: toUserProfileDto(userDoc, subscription, usage),
+    user: {
+      ...profile,
+      isAdmin: adminStatus,
+    },
     subscription: toSubscriptionDto(subscription),
     usage: toUsageDto(usage),
   };

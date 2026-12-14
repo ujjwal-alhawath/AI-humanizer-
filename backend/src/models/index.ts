@@ -10,6 +10,7 @@ export {
   SubscriptionModel,
   type ISubscription,
   type SubscriptionDocument,
+  type SubscriptionPaymentSource,
   type SubscriptionStatus,
 } from './subscription.model.js';
 export {
@@ -18,6 +19,22 @@ export {
   type PaymentDocument,
   type PaymentRecordStatus,
 } from './payment.model.js';
+export {
+  PaymentRequestModel,
+  type EmailDeliveryStatus,
+  type EmailNotificationRecord,
+  type IPaymentRequest,
+  type ManualPaymentRequestStatus,
+  type PaymentRequestDocument,
+  type PaymentScreenshotMeta,
+} from './payment-request.model.js';
+export {
+  PaymentAuditLogModel,
+  type IPaymentAuditLog,
+  type PaymentAuditAction,
+  type PaymentAuditActorRole,
+  type PaymentAuditLogDocument,
+} from './payment-audit-log.model.js';
 export {
   WebhookEventModel,
   type IWebhookEvent,

@@ -1,11 +1,13 @@
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase, getDatabaseHealthStatus } from './config/database.js';
 import { env } from './config/env.js';
+import { startSubscriptionExpiryScheduler } from './services/payments/subscription-expiry.service.js';
 import { logger } from './utils/logger.js';
 
 async function startServer(): Promise<void> {
   const dbConnected = await connectDatabase();
   const app = createApp();
+  const expiryScheduler = startSubscriptionExpiryScheduler();
 
   const onListening = () => {
     logger.info('Humanize AI backend server started', {
@@ -43,6 +45,7 @@ async function startServer(): Promise<void> {
 
   function shutdown(signal: string): void {
     logger.info(`Received ${signal}, closing HTTP server gracefully`);
+    expiryScheduler.stop();
     server.close(async (error) => {
       if (error) {
         logger.error('Error during HTTP server shutdown', { message: error.message });

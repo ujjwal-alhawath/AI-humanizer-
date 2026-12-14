@@ -1,4 +1,4 @@
-import type { PlanId, QuotaWindow } from "@/lib/plans";
+import type { BillingInterval, PlanId, QuotaWindow } from "@/lib/plans";
 
 export type DependencyStatus = "not_configured" | "configured" | "connected" | "degraded";
 
@@ -41,6 +41,7 @@ export interface UserProfileDto {
   wordLimit: number;
   remainingWords: number;
   usagePercentage: number;
+  isAdmin?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -66,6 +67,8 @@ export interface SubscriptionSummaryDto {
   monthlyWordLimit: number;
   currentPeriodStart: string;
   currentPeriodEnd: string | null;
+  billingInterval?: BillingInterval | null;
+  paymentSource?: "free" | "manual" | "razorpay";
   cancelAtCycleEnd?: boolean;
   cancelledAt?: string | null;
   pendingPlan?: PlanId | null;
@@ -80,9 +83,12 @@ export interface BillingPlanDto {
   wordLimit: number;
   quotaWindow: QuotaWindow;
   pricePaise: number;
+  yearlyPricePaise?: number;
   currency: string;
   displayPrice: string;
+  yearlyDisplayPrice?: string;
   checkoutAvailable: boolean;
+  yearlyCheckoutAvailable?: boolean;
 }
 
 export interface PaymentHistoryItemDto {
@@ -107,6 +113,7 @@ export interface BillingCheckoutDto {
   subscriptionId: string;
   plan: PaidPlanId;
   planName: string;
+  billingInterval?: BillingInterval;
   amountPaise: number;
   currency: string;
   wordLimit: number;
@@ -185,4 +192,116 @@ export interface DashboardDataDto {
   subscription: SubscriptionSummaryDto;
   usage: UsageSummaryDto;
   history: HumanizationHistoryItemDto[];
+}
+
+export type EmailDeliveryStatus = "pending" | "sent" | "failed" | "skipped";
+
+export interface EmailDeliverySummaryDto {
+  status: EmailDeliveryStatus;
+  attempts: number;
+  lastAttemptAt: string | null;
+  sentAt: string | null;
+  lastError: string | null;
+}
+
+export interface ManualPaymentConfigDto {
+  customerEmail: string;
+  customerName: string;
+  currentPlan: PlanId;
+  upiId: string | null;
+  upiConfigured: boolean;
+  qrImageAvailable: boolean;
+  bankDetailsConfigured: boolean;
+  bankDetails: {
+    accountName: string | null;
+    accountNumber: string | null;
+    ifsc: string | null;
+    bankName: string | null;
+  } | null;
+  plans: BillingPlanDto[];
+}
+
+export type ManualPaymentRequestStatus = "pending" | "approved" | "rejected";
+
+export interface ManualPaymentRequestDto {
+  id: string;
+  customerEmail: string;
+  customerName: string;
+  plan: PaidPlanId;
+  billingInterval: BillingInterval;
+  expectedAmountPaise: number;
+  expectedAmountInr: number;
+  currency: string;
+  monthlyWordAllowance: number;
+  transactionId: string;
+  paymentDate: string;
+  customerNote: string | null;
+  status: ManualPaymentRequestStatus;
+  screenshotUrl: string;
+  screenshotMimeType: string;
+  screenshotSizeBytes: number;
+  reviewedByAdminEmail: string | null;
+  reviewedAt: string | null;
+  rejectionReason: string | null;
+  adminNotes: string | null;
+  activatedStartAt: string | null;
+  activatedExpiresAt: string | null;
+  emailNotifications: {
+    adminAlert: EmailDeliverySummaryDto;
+    customerAcknowledgement: EmailDeliverySummaryDto;
+    decisionEmail: EmailDeliverySummaryDto;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPaymentListDto {
+  items: ManualPaymentRequestDto[];
+  counts: {
+    all: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface PaymentAuditLogDto {
+  id: string;
+  action:
+    | "request_submitted"
+    | "request_approved"
+    | "request_rejected"
+    | "email_notification_retried"
+    | "subscription_expired";
+  paymentRequestId: string | null;
+  clerkUserId: string;
+  actorClerkUserId: string;
+  actorRole: "customer" | "admin" | "system";
+  actorEmail: string | null;
+  plan: PlanId;
+  billingInterval: BillingInterval | null;
+  amountPaise: number;
+  transactionId: string | null;
+  previousPlan: PlanId | null;
+  previousPeriodEnd: string | null;
+  newPeriodStart: string | null;
+  newPeriodEnd: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditLogListDto {
+  items: PaymentAuditLogDto[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }

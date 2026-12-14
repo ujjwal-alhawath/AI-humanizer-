@@ -1,66 +1,45 @@
 import Link from "next/link";
-import { Sparkles } from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-mark";
 
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-border/80 bg-muted/30">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex flex-col gap-3 sm:col-span-2 lg:col-span-2">
-            <Link href="/" className="flex w-fit items-center gap-2">
-              <span className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-slate-900 to-indigo-700 text-white">
-                <Sparkles className="size-3.5" />
-              </span>
-              <span className="text-sm font-semibold tracking-tight">Humanize AI</span>
+    <footer className="mt-auto border-t border-border bg-secondary/45">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2">
+            <Link href="/" aria-label="Humanize AI Home" className="w-fit rounded-md py-0.5">
+              <BrandLogo size="sm" showTagline />
             </Link>
-            <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-              Meaning-preserving AI writing assistant engineered to turn stiff, overly formal,
-              or generic drafts into natural, clear, and engaging human writing.
+            <p className="text-xs text-muted-foreground">
+              Clear, meaning-preserving writing refinement.
             </p>
           </div>
 
-          <div className="flex flex-col gap-2.5 text-sm">
-            <span className="font-semibold text-foreground">Product</span>
-            <Link
-              href="/humanizer"
-              className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Humanizer Editor
+          <nav
+            aria-label="Footer Navigation"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-muted-foreground"
+          >
+            <Link href="/humanizer" className="transition-colors hover:text-foreground">
+              Humanizer
             </Link>
-            <Link
-              href="/pricing"
-              className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Pricing & Plans
+            <Link href="/pricing" className="transition-colors hover:text-foreground">
+              Pricing
             </Link>
-            <Link
-              href="/dashboard"
-              className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Workspace Dashboard
+            <Link href="/dashboard" className="transition-colors hover:text-foreground">
+              Dashboard
             </Link>
-          </div>
-
-          <div className="flex flex-col gap-2.5 text-sm">
-            <span className="font-semibold text-foreground">Legal</span>
-            <Link
-              href="/privacy"
-              className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-            >
+            <Link href="/privacy" className="transition-colors hover:text-foreground">
               Privacy Policy
             </Link>
-            <Link
-              href="/terms"
-              className="w-fit text-muted-foreground transition-colors hover:text-foreground"
-            >
+            <Link href="/terms" className="transition-colors hover:text-foreground">
               Terms of Service
             </Link>
-          </div>
+          </nav>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-border/70 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
-          <p>&copy; 2026 Humanize AI. Built for accurate, natural communication.</p>
-          <p>Meaning-preserving AI rewriting · Verified accounts &amp; usage tracking</p>
+        <div className="mt-6 flex flex-col items-start justify-between gap-2 border-t border-border pt-5 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <p>&copy; 2026 Humanize AI</p>
+          <p>Free accounts include 300 lifetime words.</p>
         </div>
       </div>
     </footer>

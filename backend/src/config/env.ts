@@ -78,17 +78,47 @@ export interface AppConfig {
     readonly plans: {
       readonly pro: {
         readonly planId: string | undefined;
+        readonly yearlyPlanId: string | undefined;
         readonly pricePaise: number;
+        readonly yearlyPricePaise: number;
         readonly wordLimit: number;
       };
       readonly premium: {
         readonly planId: string | undefined;
+        readonly yearlyPlanId: string | undefined;
         readonly pricePaise: number;
+        readonly yearlyPricePaise: number;
         readonly wordLimit: number;
       };
     };
     readonly configured: boolean;
     readonly webhookConfigured: boolean;
+  };
+  readonly appBaseUrl: string;
+  readonly admin: {
+    readonly email: string | undefined;
+    readonly userIds: readonly string[];
+    readonly supportEmail: string | undefined;
+    readonly configured: boolean;
+  };
+  readonly manualPayments: {
+    readonly upiId: string | undefined;
+    readonly upiQrImagePath: string | undefined;
+    readonly bankAccountName: string | undefined;
+    readonly bankAccountNumber: string | undefined;
+    readonly bankIfsc: string | undefined;
+    readonly bankName: string | undefined;
+    readonly screenshotsDir: string;
+    readonly maxScreenshotBytes: number;
+  };
+  readonly smtp: {
+    readonly host: string;
+    readonly port: number;
+    readonly secure: boolean;
+    readonly user: string | undefined;
+    readonly pass: string | undefined;
+    readonly from: string | undefined;
+    readonly configured: boolean;
   };
 }
 
@@ -306,18 +336,36 @@ const razorpayTotalCount = parsePositiveInt(
   'RAZORPAY_SUBSCRIPTION_TOTAL_COUNT',
 );
 const rawProPlanId = parseOptionalString(process.env.RAZORPAY_PRO_PLAN_ID);
+const rawProYearlyPlanId = parseOptionalString(process.env.RAZORPAY_PRO_YEARLY_PLAN_ID);
 const rawPremiumPlanId = parseOptionalString(process.env.RAZORPAY_PREMIUM_PLAN_ID);
+const rawPremiumYearlyPlanId = parseOptionalString(process.env.RAZORPAY_PREMIUM_YEARLY_PLAN_ID);
 const razorpayProPlanId = isConfiguredSecret(rawProPlanId) ? rawProPlanId : undefined;
+const razorpayProYearlyPlanId = isConfiguredSecret(rawProYearlyPlanId)
+  ? rawProYearlyPlanId
+  : undefined;
 const razorpayPremiumPlanId = isConfiguredSecret(rawPremiumPlanId) ? rawPremiumPlanId : undefined;
+const razorpayPremiumYearlyPlanId = isConfiguredSecret(rawPremiumYearlyPlanId)
+  ? rawPremiumYearlyPlanId
+  : undefined;
 const razorpayProPricePaise = parsePositiveInt(
   process.env.RAZORPAY_PRO_PRICE_PAISE,
-  19900,
+  39900,
   'RAZORPAY_PRO_PRICE_PAISE',
+);
+const razorpayProYearlyPricePaise = parsePositiveInt(
+  process.env.RAZORPAY_PRO_YEARLY_PRICE_PAISE,
+  299900,
+  'RAZORPAY_PRO_YEARLY_PRICE_PAISE',
 );
 const razorpayPremiumPricePaise = parsePositiveInt(
   process.env.RAZORPAY_PREMIUM_PRICE_PAISE,
-  39900,
+  69900,
   'RAZORPAY_PREMIUM_PRICE_PAISE',
+);
+const razorpayPremiumYearlyPricePaise = parsePositiveInt(
+  process.env.RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE,
+  599900,
+  'RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE',
 );
 const razorpayProWordLimit = parsePositiveInt(
   process.env.RAZORPAY_PRO_WORD_LIMIT,
@@ -331,6 +379,53 @@ const razorpayPremiumWordLimit = parsePositiveInt(
 );
 const paymentsConfigured = Boolean(razorpayKeyId && razorpayKeySecret);
 const webhookConfigured = Boolean(razorpayWebhookSecret);
+
+const rawAppBaseUrl = parseOptionalString(process.env.APP_BASE_URL) ?? 'http://localhost:3000';
+const appBaseUrl = rawAppBaseUrl.replace(/\/+$/, '');
+
+const rawAdminEmail = parseOptionalString(process.env.ADMIN_EMAIL);
+const adminEmail = isConfiguredSecret(rawAdminEmail) ? rawAdminEmail!.toLowerCase() : undefined;
+const adminUserIds = parseCommaList(process.env.ADMIN_USER_IDS, '').filter((id) =>
+  isConfiguredSecret(id),
+);
+const rawSupportEmail = parseOptionalString(process.env.SUPPORT_EMAIL);
+
+const rawUpiId = parseOptionalString(process.env.UPI_ID);
+const upiId = isConfiguredSecret(rawUpiId) ? rawUpiId : undefined;
+const rawUpiQrImagePath = parseOptionalString(process.env.UPI_QR_IMAGE_PATH);
+const upiQrImagePath = isConfiguredSecret(rawUpiQrImagePath) ? rawUpiQrImagePath : undefined;
+const rawBankAccountName = parseOptionalString(process.env.BANK_ACCOUNT_NAME);
+const bankAccountName = isConfiguredSecret(rawBankAccountName) ? rawBankAccountName : undefined;
+const rawBankAccountNumber = parseOptionalString(process.env.BANK_ACCOUNT_NUMBER);
+const bankAccountNumber = isConfiguredSecret(rawBankAccountNumber)
+  ? rawBankAccountNumber
+  : undefined;
+const rawBankIfsc = parseOptionalString(process.env.BANK_IFSC);
+const bankIfsc = isConfiguredSecret(rawBankIfsc) ? rawBankIfsc : undefined;
+const rawBankName = parseOptionalString(process.env.BANK_NAME);
+const bankName = isConfiguredSecret(rawBankName) ? rawBankName : undefined;
+
+const rawScreenshotsDir = parseOptionalString(process.env.PAYMENT_SCREENSHOTS_DIR);
+const screenshotsDir = rawScreenshotsDir
+  ? path.resolve(backendRoot, rawScreenshotsDir)
+  : path.join(backendRoot, 'storage', 'payment-screenshots');
+
+const smtpHost = parseOptionalString(process.env.SMTP_HOST) ?? 'smtp.gmail.com';
+const smtpPort = parsePositiveInt(process.env.SMTP_PORT, 465, 'SMTP_PORT');
+const smtpSecure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE.trim() === 'true' : smtpPort === 465;
+const rawSmtpUser = parseOptionalString(process.env.SMTP_USER);
+const smtpUser = isConfiguredSecret(rawSmtpUser) ? rawSmtpUser : undefined;
+const rawSmtpPass = parseOptionalString(process.env.SMTP_PASS);
+const smtpPass = isConfiguredSecret(rawSmtpPass) ? rawSmtpPass : undefined;
+const rawEmailFrom = parseOptionalString(process.env.EMAIL_FROM);
+const emailFrom = isConfiguredSecret(rawEmailFrom)
+  ? rawEmailFrom
+  : smtpUser
+    ? `Humanize AI <${smtpUser}>`
+    : undefined;
+const smtpConfigured = Boolean(smtpHost && smtpUser && smtpPass && emailFrom);
+const supportEmail =
+  (isConfiguredSecret(rawSupportEmail) ? rawSupportEmail : undefined) ?? emailFrom ?? adminEmail;
 
 export const env: AppConfig = {
   nodeEnv,
@@ -399,16 +494,46 @@ export const env: AppConfig = {
     plans: {
       pro: {
         planId: razorpayProPlanId,
+        yearlyPlanId: razorpayProYearlyPlanId,
         pricePaise: razorpayProPricePaise,
+        yearlyPricePaise: razorpayProYearlyPricePaise,
         wordLimit: razorpayProWordLimit,
       },
       premium: {
         planId: razorpayPremiumPlanId,
+        yearlyPlanId: razorpayPremiumYearlyPlanId,
         pricePaise: razorpayPremiumPricePaise,
+        yearlyPricePaise: razorpayPremiumYearlyPricePaise,
         wordLimit: razorpayPremiumWordLimit,
       },
     },
     configured: paymentsConfigured,
     webhookConfigured,
+  },
+  appBaseUrl,
+  admin: {
+    email: adminEmail,
+    userIds: adminUserIds,
+    supportEmail,
+    configured: Boolean(adminUserIds.length > 0 || adminEmail),
+  },
+  manualPayments: {
+    upiId,
+    upiQrImagePath,
+    bankAccountName,
+    bankAccountNumber,
+    bankIfsc,
+    bankName,
+    screenshotsDir,
+    maxScreenshotBytes: 5 * 1024 * 1024,
+  },
+  smtp: {
+    host: smtpHost,
+    port: smtpPort,
+    secure: smtpSecure,
+    user: smtpUser,
+    pass: smtpPass,
+    from: emailFrom,
+    configured: smtpConfigured,
   },
 };

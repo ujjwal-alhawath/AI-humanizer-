@@ -2,6 +2,7 @@ export type PlanId = 'free' | 'pro' | 'premium';
 export type PaidPlanId = Exclude<PlanId, 'free'>;
 
 export type QuotaWindow = 'lifetime' | 'monthly';
+export type BillingInterval = 'monthly' | 'yearly';
 
 export interface PlanDefinition {
   readonly id: PlanId;
@@ -10,6 +11,7 @@ export interface PlanDefinition {
   readonly quotaWindow: QuotaWindow;
   readonly billingProviderRequired: boolean;
   readonly defaultPricePaise: number;
+  readonly defaultYearlyPricePaise: number;
 }
 
 /**
@@ -25,6 +27,7 @@ export const SUBSCRIPTION_PLANS: Readonly<Record<PlanId, PlanDefinition>> = {
     quotaWindow: 'lifetime',
     billingProviderRequired: false,
     defaultPricePaise: 0,
+    defaultYearlyPricePaise: 0,
   },
   pro: {
     id: 'pro',
@@ -32,7 +35,8 @@ export const SUBSCRIPTION_PLANS: Readonly<Record<PlanId, PlanDefinition>> = {
     wordLimit: 30_000,
     quotaWindow: 'monthly',
     billingProviderRequired: true,
-    defaultPricePaise: 19_900,
+    defaultPricePaise: 39_900,
+    defaultYearlyPricePaise: 299_900,
   },
   premium: {
     id: 'premium',
@@ -40,10 +44,15 @@ export const SUBSCRIPTION_PLANS: Readonly<Record<PlanId, PlanDefinition>> = {
     wordLimit: 100_000,
     quotaWindow: 'monthly',
     billingProviderRequired: true,
-    defaultPricePaise: 39_900,
+    defaultPricePaise: 69_900,
+    defaultYearlyPricePaise: 599_900,
   },
 };
 
 export function isPaidPlanId(value: unknown): value is PaidPlanId {
   return value === 'pro' || value === 'premium';
+}
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+  return value === 'monthly' || value === 'yearly';
 }
