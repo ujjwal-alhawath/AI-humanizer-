@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { getDatabaseHealthStatus } from '../config/database.js';
+import { connectDatabase, getDatabaseHealthStatus, isDatabaseConnected } from '../config/database.js';
 import { env } from '../config/env.js';
 import type { ApiSuccessResponse, DependencyStatus, HealthCheckData } from '../types/api.js';
 
@@ -20,8 +20,16 @@ export function getLivenessHealth(_req: Request, res: Response): void {
 
 /**
  * Detailed API health endpoint reporting service runtime metadata and module readiness.
+ * On Vercel serverless cold starts, ensures MongoDB Atlas connection initialization before reporting status.
  */
-export function getApiHealth(_req: Request, res: Response<ApiSuccessResponse<HealthCheckData>>): void {
+export async function getApiHealth(
+  _req: Request,
+  res: Response<ApiSuccessResponse<HealthCheckData>>,
+): Promise<void> {
+  if (process.env.VERCEL === '1' && env.mongodb.configured && !isDatabaseConnected()) {
+    await connectDatabase();
+  }
+
   res.status(200).json({
     success: true,
     data: {

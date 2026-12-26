@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import {
   HumanizationHistoryModel,
+  PaymentAuditLogModel,
   PaymentModel,
   SubscriptionModel,
   UsageModel,
@@ -15,6 +16,7 @@ export const TARGET_DATABASE_NAME = env.mongodb.dbName;
 
 let activeConnectPromise: Promise<boolean> | null = null;
 let listenersBound = false;
+let indexesEnsured = false;
 
 function sanitizeErrorMessage(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
@@ -46,15 +48,64 @@ function bindConnectionListeners(): void {
   });
 }
 
+async function upgradeLegacyNullableSparseIndexes(): Promise<void> {
+  const db = mongoose.connection.db;
+  if (!db) return;
+
+  const targets: ReadonlyArray<{
+    collectionName: string;
+    indexNames: readonly string[];
+  }> = [
+    {
+      collectionName: PaymentModel.collection.collectionName,
+      indexNames: ['cashfreeOrderId_1', 'cashfreePaymentId_1'],
+    },
+    {
+      collectionName: WebhookEventModel.collection.collectionName,
+      indexNames: ['eventId_1'],
+    },
+  ];
+
+  for (const target of targets) {
+    const collection = db.collection(target.collectionName);
+    let existingIndexes: Array<{ name?: string; partialFilterExpression?: unknown }> = [];
+    try {
+      existingIndexes = await collection.indexes();
+    } catch (error) {
+      const code = (error as { code?: number }).code;
+      const codeName = (error as { codeName?: string }).codeName;
+      if (code === 26 || codeName === 'NamespaceNotFound') {
+        continue;
+      }
+      throw error;
+    }
+
+    for (const indexName of target.indexNames) {
+      const existing = existingIndexes.find((idx) => idx.name === indexName);
+      if (existing && !existing.partialFilterExpression) {
+        await collection.dropIndex(indexName);
+        logger.info('Dropped legacy nullable sparse index for partial index upgrade', {
+          collection: target.collectionName,
+          indexName,
+        });
+      }
+    }
+  }
+}
+
 async function ensureModelIndexes(): Promise<void> {
+  if (indexesEnsured) return;
+  await upgradeLegacyNullableSparseIndexes();
   await Promise.all([
-    UserModel.init(),
-    SubscriptionModel.init(),
-    UsageModel.init(),
-    HumanizationHistoryModel.init(),
-    PaymentModel.init(),
-    WebhookEventModel.init(),
+    UserModel.createIndexes(),
+    SubscriptionModel.createIndexes(),
+    UsageModel.createIndexes(),
+    HumanizationHistoryModel.createIndexes(),
+    PaymentModel.createIndexes(),
+    WebhookEventModel.createIndexes(),
+    PaymentAuditLogModel.createIndexes(),
   ]);
+  indexesEnsured = true;
 }
 
 /**
@@ -84,11 +135,13 @@ export async function connectDatabase(): Promise<boolean> {
   bindConnectionListeners();
 
   activeConnectPromise = (async () => {
+    const isServerless = process.env.VERCEL === '1';
     try {
       await mongoose.connect(env.mongodb.uri!, {
         dbName: TARGET_DATABASE_NAME,
-        maxPoolSize: 20,
-        minPoolSize: 2,
+        autoIndex: false,
+        maxPoolSize: isServerless ? 10 : 20,
+        minPoolSize: isServerless ? 0 : 2,
         serverSelectionTimeoutMS: 8000,
         connectTimeoutMS: 8000,
         socketTimeoutMS: 45000,
