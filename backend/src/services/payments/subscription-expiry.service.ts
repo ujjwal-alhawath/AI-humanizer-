@@ -82,6 +82,8 @@ export async function expirePaidSubscriptionAtomically(params: {
     plan: 'free',
     billingInterval: previousInterval,
     amountPaise: 0,
+    cashfreeOrderId: updatedSubscription.lastOrderId ?? null,
+    cashfreePaymentId: updatedSubscription.lastPaymentId ?? null,
     previousPlan,
     previousPeriodEnd,
     newPeriodStart: now,

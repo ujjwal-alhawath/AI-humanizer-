@@ -3,13 +3,16 @@ import mongoose, { Schema, type HydratedDocument, type Model } from 'mongoose';
 export type WebhookProcessingStatus = 'processing' | 'processed' | 'ignored' | 'failed';
 
 export interface IWebhookEvent {
-  provider: 'razorpay';
+  provider: 'cashfree' | 'razorpay';
   eventKey: string;
+  eventId?: string | null;
   eventType: string;
-  razorpaySubscriptionId?: string | null;
-  razorpayPaymentId?: string | null;
+  cashfreeOrderId?: string | null;
+  cashfreePaymentId?: string | null;
+  webhookTimestamp?: string | null;
   payloadCreatedAt?: number | null;
   status: WebhookProcessingStatus;
+  errorReason?: string | null;
   processedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -21,13 +24,18 @@ const webhookEventSchema = new Schema<IWebhookEvent>(
   {
     provider: {
       type: String,
-      enum: ['razorpay'],
+      enum: ['cashfree', 'razorpay'],
       required: true,
-      default: 'razorpay',
+      default: 'cashfree',
     },
     eventKey: {
       type: String,
       required: true,
+      trim: true,
+    },
+    eventId: {
+      type: String,
+      default: null,
       trim: true,
     },
     eventType: {
@@ -35,12 +43,17 @@ const webhookEventSchema = new Schema<IWebhookEvent>(
       required: true,
       trim: true,
     },
-    razorpaySubscriptionId: {
+    cashfreeOrderId: {
       type: String,
       default: null,
       trim: true,
     },
-    razorpayPaymentId: {
+    cashfreePaymentId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    webhookTimestamp: {
       type: String,
       default: null,
       trim: true,
@@ -55,6 +68,11 @@ const webhookEventSchema = new Schema<IWebhookEvent>(
       required: true,
       default: 'processing',
     },
+    errorReason: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     processedAt: {
       type: Date,
       default: null,
@@ -67,7 +85,18 @@ const webhookEventSchema = new Schema<IWebhookEvent>(
 );
 
 webhookEventSchema.index({ provider: 1, eventKey: 1 }, { unique: true });
+webhookEventSchema.index(
+  { eventId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { eventId: { $type: 'string' } },
+  },
+);
 
 export const WebhookEventModel: Model<IWebhookEvent> =
   (mongoose.models.WebhookEvent as Model<IWebhookEvent> | undefined) ??
   mongoose.model<IWebhookEvent>('WebhookEvent', webhookEventSchema);
+
+export const PaymentWebhookEventModel = WebhookEventModel;
+export type IPaymentWebhookEvent = IWebhookEvent;
+export type PaymentWebhookEventDocument = WebhookEventDocument;

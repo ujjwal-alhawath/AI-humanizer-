@@ -84,6 +84,30 @@ export function PricingCards({
           );
           const pricing = getPlanPricingForInterval(plan, activeInterval);
 
+          const isDowngradeBlocked = Boolean(
+            isPaid &&
+              hasActivePaidSubscription &&
+              currentUserPlan === "premium" &&
+              paidId === "pro",
+          );
+          const isRenewal = Boolean(
+            isPaid && hasActivePaidSubscription && currentUserPlan === paidId,
+          );
+          const isUpgrade = Boolean(
+            isPaid &&
+              hasActivePaidSubscription &&
+              currentUserPlan === "pro" &&
+              paidId === "premium",
+          );
+
+          const paidActionLabel = isRenewal
+            ? `Renew ${plan.name}`
+            : isUpgrade
+              ? "Upgrade to Premium"
+              : paidId === "pro"
+                ? "Buy Pro"
+                : "Buy Premium";
+
           return (
             <Card
               key={plan.id}
@@ -146,35 +170,9 @@ export function PricingCards({
                   >
                     {plan.ctaLabel}
                   </Link>
-                ) : isCurrentPlan ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled
-                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-center"
-                  >
-                    Current Active Plan
-                  </Button>
-                ) : onSelectPaidPlan && checkoutEnabled ? (
-                  <Button
-                    type="button"
-                    variant={plan.highlighted ? "default" : "outline"}
-                    disabled={activeCheckoutPlan !== null}
-                    onClick={() => onSelectPaidPlan(paidId)}
-                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-center"
-                  >
-                    {isProcessing ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Processing...
-                      </>
-                    ) : (
-                      `Subscribe (${pricing.displayPrice})`
-                    )}
-                  </Button>
-                ) : (
+                ) : !onSelectPaidPlan ? (
                   <Link
-                    href={`/payment?plan=${paidId}&interval=${activeInterval}`}
+                    href={`/pricing?plan=${paidId}&interval=${activeInterval}`}
                     className={buttonVariants({
                       variant: plan.highlighted ? "default" : "outline",
                       className: "h-auto min-h-8 w-full whitespace-normal py-1.5 text-center",
@@ -182,6 +180,36 @@ export function PricingCards({
                   >
                     {paidId === "pro" ? "Buy Pro" : "Buy Premium"}
                   </Link>
+                ) : isDowngradeBlocked ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled
+                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-center"
+                  >
+                    Included in Premium
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant={plan.highlighted || isRenewal || isUpgrade ? "default" : "outline"}
+                    disabled={activeCheckoutPlan !== null || !plansLoaded || !checkoutEnabled}
+                    onClick={() => onSelectPaidPlan(paidId)}
+                    className="h-auto min-h-8 w-full whitespace-normal py-1.5 text-center"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Opening Checkout...
+                      </>
+                    ) : !plansLoaded ? (
+                      "Checking Availability..."
+                    ) : !checkoutEnabled ? (
+                      "Cashfree Not Configured"
+                    ) : (
+                      paidActionLabel
+                    )}
+                  </Button>
                 )}
               </CardFooter>
             </Card>

@@ -166,7 +166,7 @@ export function toSubscriptionDto(subscription: ISubscription): SubscriptionSumm
     status: subscription.status,
     billingInterval: subscription.billingInterval ?? null,
     paymentSource:
-      subscription.paymentSource ?? (subscription.plan === 'free' ? 'free' : 'razorpay'),
+      subscription.paymentSource ?? (subscription.plan === 'free' ? 'free' : 'cashfree'),
     monthlyWordLimit: subscription.monthlyWordLimit,
     currentPeriodStart: subscription.currentPeriodStart.toISOString(),
     currentPeriodEnd: subscription.currentPeriodEnd
@@ -175,12 +175,8 @@ export function toSubscriptionDto(subscription: ISubscription): SubscriptionSumm
     cancelAtCycleEnd: Boolean(subscription.cancelAtCycleEnd),
     cancelledAt: subscription.cancelledAt ? subscription.cancelledAt.toISOString() : null,
     pendingPlan: subscription.pendingPlan ?? null,
-    hasActiveRazorpaySubscription: Boolean(
-      subscription.razorpaySubscriptionId &&
-        subscription.plan !== 'free' &&
-        (subscription.status === 'active' ||
-          (subscription.status === 'cancelled' && subscription.cancelAtCycleEnd)),
-    ),
+    lastOrderId: subscription.lastOrderId ?? null,
+    lastPaymentId: subscription.lastPaymentId ?? null,
   };
 }
 

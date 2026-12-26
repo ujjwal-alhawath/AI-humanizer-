@@ -68,11 +68,12 @@ export interface SubscriptionSummaryDto {
   currentPeriodStart: string;
   currentPeriodEnd: string | null;
   billingInterval?: BillingInterval | null;
-  paymentSource?: "free" | "manual" | "razorpay";
+  paymentSource?: "free" | "manual" | "cashfree" | "razorpay";
   cancelAtCycleEnd?: boolean;
   cancelledAt?: string | null;
   pendingPlan?: PlanId | null;
-  hasActiveRazorpaySubscription?: boolean;
+  lastOrderId?: string | null;
+  lastPaymentId?: string | null;
 }
 
 export type PaidPlanId = Exclude<PlanId, "free">;
@@ -91,14 +92,25 @@ export interface BillingPlanDto {
   yearlyCheckoutAvailable?: boolean;
 }
 
+export type PaymentRecordStatus = "created" | "pending" | "captured" | "failed" | "refunded";
+export type PaymentRefundStatus = "none" | "pending" | "partial" | "processed" | "failed";
+export type BillingProviderName = "cashfree" | "razorpay";
+
 export interface PaymentHistoryItemDto {
   id: string;
   plan: PaidPlanId;
+  billingInterval: BillingInterval;
+  billingProvider: BillingProviderName;
   amountPaise: number;
   currency: string;
-  status: "created" | "pending" | "captured" | "failed" | "refunded";
+  status: PaymentRecordStatus;
   signatureVerified: boolean;
+  cashfreeOrderId: string | null;
+  cashfreePaymentId: string | null;
   failureReason: string | null;
+  refundStatus: PaymentRefundStatus;
+  refundedAmountPaise: number;
+  paidAt: string | null;
   createdAt: string;
 }
 
@@ -106,27 +118,26 @@ export interface BillingStatusDto {
   subscription: SubscriptionSummaryDto;
   payments: PaymentHistoryItemDto[];
   paymentsConfigured: boolean;
+  cashfreeEnvironment: "sandbox" | "production";
 }
 
 export interface BillingCheckoutDto {
-  keyId: string;
-  subscriptionId: string;
+  environment: "sandbox" | "production";
+  orderId: string;
+  cfOrderId: string | null;
+  paymentSessionId: string;
+  receipt: string;
   plan: PaidPlanId;
   planName: string;
-  billingInterval?: BillingInterval;
+  billingInterval: BillingInterval;
   amountPaise: number;
   currency: string;
   wordLimit: number;
-  customerPrefill: {
-    name: string;
-    email: string;
-  };
+  returnUrl: string;
 }
 
 export interface BillingVerifyPayload {
-  razorpay_payment_id: string;
-  razorpay_subscription_id: string;
-  razorpay_signature: string;
+  order_id: string;
 }
 
 export interface BillingVerificationResultDto {
@@ -134,6 +145,9 @@ export interface BillingVerificationResultDto {
   plan: PlanId;
   wordLimit: number;
   subscription: SubscriptionSummaryDto;
+  paymentId?: string | null;
+  orderId?: string | null;
+  alreadyProcessed?: boolean;
   message: string;
 }
 
@@ -194,74 +208,64 @@ export interface DashboardDataDto {
   history: HumanizationHistoryItemDto[];
 }
 
-export type EmailDeliveryStatus = "pending" | "sent" | "failed" | "skipped";
-
-export interface EmailDeliverySummaryDto {
-  status: EmailDeliveryStatus;
-  attempts: number;
-  lastAttemptAt: string | null;
-  sentAt: string | null;
-  lastError: string | null;
+export interface AdminPaymentOverviewDto {
+  cashfreeEnvironment: "sandbox" | "production";
+  paymentsConfigured: boolean;
+  webhookConfigured: boolean;
+  totalSuccessfulPayments: number;
+  totalRevenuePaise: number;
+  totalRefundedPaise: number;
+  netRevenuePaise: number;
+  successfulTransactions: number;
+  failedTransactions: number;
+  pendingTransactions: number;
+  refundedTransactions: number;
+  activePaidSubscriptions: number;
+  expiredSubscriptions: number;
+  proCustomerCount: number;
+  premiumCustomerCount: number;
 }
 
-export interface ManualPaymentConfigDto {
-  customerEmail: string;
-  customerName: string;
-  currentPlan: PlanId;
-  upiId: string | null;
-  upiConfigured: boolean;
-  qrImageAvailable: boolean;
-  bankDetailsConfigured: boolean;
-  bankDetails: {
-    accountName: string | null;
-    accountNumber: string | null;
-    ifsc: string | null;
-    bankName: string | null;
-  } | null;
-  plans: BillingPlanDto[];
-}
-
-export type ManualPaymentRequestStatus = "pending" | "approved" | "rejected";
-
-export interface ManualPaymentRequestDto {
+export interface AdminTransactionItemDto {
   id: string;
+  userId: string;
+  clerkUserId: string;
   customerEmail: string;
   customerName: string;
   plan: PaidPlanId;
   billingInterval: BillingInterval;
-  expectedAmountPaise: number;
-  expectedAmountInr: number;
+  billingProvider: BillingProviderName;
+  mode: "sandbox" | "production" | "test" | "live";
+  amountPaise: number;
   currency: string;
-  monthlyWordAllowance: number;
-  transactionId: string;
-  paymentDate: string;
-  customerNote: string | null;
-  status: ManualPaymentRequestStatus;
-  screenshotUrl: string;
-  screenshotMimeType: string;
-  screenshotSizeBytes: number;
-  reviewedByAdminEmail: string | null;
-  reviewedAt: string | null;
-  rejectionReason: string | null;
-  adminNotes: string | null;
-  activatedStartAt: string | null;
-  activatedExpiresAt: string | null;
-  emailNotifications: {
-    adminAlert: EmailDeliverySummaryDto;
-    customerAcknowledgement: EmailDeliverySummaryDto;
-    decisionEmail: EmailDeliverySummaryDto;
-  };
+  receipt: string | null;
+  cashfreeOrderId: string | null;
+  cashfreeCfOrderId: string | null;
+  cashfreePaymentId: string | null;
+  status: PaymentRecordStatus;
+  rawGatewayStatus: string | null;
+  signatureVerified: boolean;
+  activationApplied: boolean;
+  refundStatus: PaymentRefundStatus;
+  refundId: string | null;
+  refundedAmountPaise: number;
+  refundedAt: string | null;
+  failureReason: string | null;
+  paidAt: string | null;
+  billingCycleStart: string | null;
+  billingCycleEnd: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface AdminPaymentListDto {
-  items: ManualPaymentRequestDto[];
+export interface AdminTransactionListDto {
+  items: AdminTransactionItemDto[];
   counts: {
     all: number;
+    captured: number;
     pending: number;
-    approved: number;
-    rejected: number;
+    failed: number;
+    refunded: number;
   };
   pagination: {
     page: number;
@@ -271,29 +275,85 @@ export interface AdminPaymentListDto {
   };
 }
 
+export interface AdminSubscriptionItemDto {
+  id: string;
+  userId: string;
+  clerkUserId: string;
+  customerEmail: string;
+  customerName: string;
+  plan: PlanId;
+  status: SubscriptionStatus;
+  billingInterval: BillingInterval | null;
+  paymentSource: "free" | "manual" | "cashfree" | "razorpay";
+  monthlyWordLimit: number;
+  currentPeriodStart: string;
+  currentPeriodEnd: string | null;
+  lastOrderId: string | null;
+  lastPaymentId: string | null;
+  lastEventAt: string | null;
+  cancelAtCycleEnd: boolean;
+  cancelledAt: string | null;
+}
+
+export interface AdminSubscriptionListDto {
+  items: AdminSubscriptionItemDto[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export type PaymentAuditAction =
+  | "order_created"
+  | "payment_verified"
+  | "payment_failed"
+  | "payment_refunded"
+  | "subscription_activated"
+  | "subscription_renewed"
+  | "subscription_upgraded"
+  | "subscription_expired"
+  | "subscription_revoked_admin"
+  | "payment_reconciled_admin"
+  | "request_submitted"
+  | "request_approved"
+  | "request_rejected"
+  | "email_notification_retried"
+  | "email_notification_failed";
+
 export interface PaymentAuditLogDto {
   id: string;
-  action:
-    | "request_submitted"
-    | "request_approved"
-    | "request_rejected"
-    | "email_notification_retried"
-    | "subscription_expired";
-  paymentRequestId: string | null;
+  action: PaymentAuditAction;
+  paymentId: string | null;
   clerkUserId: string;
   actorClerkUserId: string;
-  actorRole: "customer" | "admin" | "system";
+  actorRole: "customer" | "admin" | "system" | "webhook";
   actorEmail: string | null;
   plan: PlanId;
   billingInterval: BillingInterval | null;
   amountPaise: number;
-  transactionId: string | null;
+  cashfreeOrderId: string | null;
+  cashfreePaymentId: string | null;
+  webhookEventId: string | null;
   previousPlan: PlanId | null;
   previousPeriodEnd: string | null;
   newPeriodStart: string | null;
   newPeriodEnd: string | null;
   reason: string | null;
   createdAt: string;
+}
+
+export interface AdminTransactionDetailDto {
+  transaction: AdminTransactionItemDto;
+  subscription: SubscriptionSummaryDto | null;
+  auditLogs: PaymentAuditLogDto[];
+}
+
+export interface AdminSubscriptionDetailDto {
+  subscription: AdminSubscriptionItemDto;
+  payments: AdminTransactionItemDto[];
+  auditLogs: PaymentAuditLogDto[];
 }
 
 export interface AdminAuditLogListDto {

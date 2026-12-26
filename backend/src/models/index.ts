@@ -15,9 +15,11 @@ export {
 } from './subscription.model.js';
 export {
   PaymentModel,
+  type BillingProviderName,
   type IPayment,
   type PaymentDocument,
   type PaymentRecordStatus,
+  type PaymentRefundStatus,
 } from './payment.model.js';
 export {
   PaymentRequestModel,
@@ -36,8 +38,11 @@ export {
   type PaymentAuditLogDocument,
 } from './payment-audit-log.model.js';
 export {
+  PaymentWebhookEventModel,
   WebhookEventModel,
+  type IPaymentWebhookEvent,
   type IWebhookEvent,
+  type PaymentWebhookEventDocument,
   type WebhookEventDocument,
   type WebhookProcessingStatus,
 } from './webhook-event.model.js';

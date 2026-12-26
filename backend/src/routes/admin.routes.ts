@@ -8,25 +8,23 @@ import { validateNoSpoofedIdentity } from '../utils/validation.js';
 
 export const adminRouter = Router();
 
-// Every admin API enforces verified Clerk JWT + server-side Admin authorization
+// Every admin API enforces verified Clerk JWT + server-side Admin allowlist
 adminRouter.use(requireAuth, requireAdmin, validateNoSpoofedIdentity, requireDatabase);
 
-adminRouter.get('/payment-requests', adminPaymentController.listRequests);
-adminRouter.get('/payment-requests/:id/screenshot', adminPaymentController.getScreenshot);
+adminRouter.get('/overview', adminPaymentController.getOverview);
+adminRouter.get('/transactions', adminPaymentController.listTransactions);
+adminRouter.get('/transactions/:id', adminPaymentController.getTransactionDetail);
 adminRouter.post(
-  '/payment-requests/:id/approve',
+  '/transactions/:id/reconcile',
   sensitiveRateLimiter,
-  adminPaymentController.approveRequest,
+  adminPaymentController.reconcileTransaction,
 );
+adminRouter.get('/subscriptions', adminPaymentController.listSubscriptions);
+adminRouter.get('/subscriptions/:userId', adminPaymentController.getSubscriptionDetail);
 adminRouter.post(
-  '/payment-requests/:id/reject',
+  '/subscriptions/:userId/revoke',
   sensitiveRateLimiter,
-  adminPaymentController.rejectRequest,
-);
-adminRouter.post(
-  '/payment-requests/:id/retry-emails',
-  sensitiveRateLimiter,
-  adminPaymentController.retryEmails,
+  adminPaymentController.revokeSubscription,
 );
 adminRouter.get('/audit-logs', adminPaymentController.listAuditLogs);
 adminRouter.post(

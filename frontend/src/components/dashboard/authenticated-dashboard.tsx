@@ -30,6 +30,17 @@ function resolvePlanSummary(planId: string) {
   return COMMERCIAL_PLANS.find((plan) => plan.id === planId) ?? FREE_PLAN;
 }
 
+function formatUtcDateShort(isoString: string | null | undefined): string {
+  if (!isoString) return "—";
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return "Unavailable";
+  return parsed.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export async function AuthenticatedDashboard() {
   if (!isClerkServerConfigured()) {
     redirect("/sign-in?redirect_url=/dashboard");
@@ -84,12 +95,14 @@ export async function AuthenticatedDashboard() {
   const displayName = dashboardData?.user.name ?? clerkName;
   const displayEmail = dashboardData?.user.email ?? clerkEmail;
   const activePlan = resolvePlanSummary(dashboardData?.user.plan ?? "free");
+  const activeSub = billingStatus?.subscription ?? dashboardData?.subscription ?? null;
+  const latestPayment = billingStatus?.payments[0] ?? null;
 
   const wordAllowanceLimit =
     dashboardData?.user.wordLimit ??
     (dashboardData?.user.plan === "free"
       ? dashboardData.user.freeWordLimit
-      : dashboardData?.subscription.monthlyWordLimit || activePlan.wordLimit);
+      : activeSub?.monthlyWordLimit || activePlan.wordLimit);
 
   const remainingWords = dashboardData?.user.remainingWords ?? null;
   const wordsUsed = dashboardData?.user.wordsUsed ?? dashboardData?.usage.totalWordsUsed ?? 0;
@@ -149,30 +162,39 @@ export async function AuthenticatedDashboard() {
             <CardTitle className="text-xl">{activePlan.name}</CardTitle>
             <CardAction>
               <Badge variant="secondary" className="capitalize">
-                {dashboardData?.subscription.status ?? "Active"}
+                {activeSub?.status ?? "Active"}
               </Badge>
             </CardAction>
           </CardHeader>
-          <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <CardContent className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             <p>
               Allowance:{" "}
               <strong className="font-medium text-foreground">{activePlan.quotaLabel}</strong>
             </p>
-            {activePlan.id !== "free" && (
+            <p>
+              Payment Status:{" "}
+              <strong className="font-medium capitalize text-foreground">
+                {latestPayment ? latestPayment.status : activePlan.id === "free" ? "No charge" : "Verified"}
+              </strong>
+              {latestPayment && (
+                <>
+                  {" "}
+                  &middot; Last Payment:{" "}
+                  <strong className="font-medium text-foreground">
+                    {formatUtcDateShort(latestPayment.paidAt ?? latestPayment.createdAt)}
+                  </strong>
+                </>
+              )}
+            </p>
+            {activePlan.id !== "free" && activeSub ? (
               <p>
-                Plan rates:{" "}
+                Started:{" "}
                 <strong className="font-medium text-foreground">
-                  {activePlan.displayPrice} &middot; {activePlan.yearlyDisplayPrice}
-                </strong>
-              </p>
-            )}
-            {dashboardData?.subscription.currentPeriodEnd ? (
-              <p>
-                {dashboardData.subscription.cancelAtCycleEnd
-                  ? "Access ends:"
-                  : "Next billing date:"}{" "}
+                  {formatUtcDateShort(activeSub.currentPeriodStart)}
+                </strong>{" "}
+                &middot; Expires:{" "}
                 <strong className="font-medium text-foreground">
-                  {new Date(dashboardData.subscription.currentPeriodEnd).toLocaleDateString()}
+                  {formatUtcDateShort(activeSub.currentPeriodEnd)}
                 </strong>
               </p>
             ) : (
@@ -232,9 +254,10 @@ export async function AuthenticatedDashboard() {
 
         <div className="lg:col-span-2">
           <SubscriptionManagementCard
-            subscription={billingStatus?.subscription ?? dashboardData?.subscription ?? null}
+            subscription={activeSub}
             payments={billingStatus?.payments ?? []}
             paymentsConfigured={billingStatus?.paymentsConfigured ?? false}
+            cashfreeEnvironment={billingStatus?.cashfreeEnvironment ?? "sandbox"}
             isAdmin={Boolean(dashboardData?.user.isAdmin)}
           />
         </div>

@@ -12,7 +12,7 @@ Commercial AI-powered writing assistant SaaS that transforms stiff, overly forma
 | **Pro** | 30,000 words | Monthly word allowance | ₹399/month or ₹2,999/year |
 | **Premium** | 100,000 words | Monthly word allowance | ₹699/month or ₹5,999/year |
 
-Paid tier pricing (`RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE`, `RAZORPAY_PREMIUM_PRICE_PAISE`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE`) and monthly word limits (`RAZORPAY_PRO_WORD_LIMIT`, `RAZORPAY_PREMIUM_WORD_LIMIT`) are driven by backend environment configuration and fetched dynamically by `/pricing`.
+Paid tier pricing (`CASHFREE_PRO_PRICE_PAISE`, `CASHFREE_PRO_YEARLY_PRICE_PAISE`, `CASHFREE_PREMIUM_PRICE_PAISE`, `CASHFREE_PREMIUM_YEARLY_PRICE_PAISE`) and monthly word limits (`CASHFREE_PRO_WORD_LIMIT`, `CASHFREE_PREMIUM_WORD_LIMIT`) are driven by backend environment configuration and fetched dynamically by `/pricing`.
 
 ---
 
@@ -33,22 +33,24 @@ TuringPass/
 │       │   ├── humanizer/        # AI editor workspace, counters, tone/length selectors, error mapping
 │       │   ├── landing/          # Hero, features, how-it-works, pricing preview, FAQ sections
 │       │   ├── layout/           # Responsive header & footer
-│       │   ├── pricing/          # Pricing cards & Razorpay Checkout orchestrator
+│       │   ├── admin/            # Cashfree payment, subscription & audit administration console
+│       │   ├── pricing/          # Pricing cards & Cashfree Checkout orchestrator
 │       │   ├── status/           # Live backend readiness status card
 │       │   └── ui/               # shadcn/ui primitives
-│       ├── lib/                  # API client, error classifier, plan constants, text metrics, Razorpay loader
+│       ├── lib/                  # API client, error classifier, plan constants, text metrics, Cashfree loader
 │       └── types/                # Frontend TypeScript API contracts
 ├── backend/                      # Node.js + Express.js + TypeScript REST API
-│   ├── tests/                    # Automated security, AI provider, lifecycle & Razorpay tests
+│   ├── tests/                    # Automated security, AI provider, lifecycle & Cashfree billing tests
 │   └── src/
 │       ├── config/               # Env parsing/validation, MongoDB connection manager, plan baselines
-│       ├── controllers/          # HTTP request/response controllers (health, account, humanize, billing)
-│       ├── middleware/           # Clerk JWT auth, DB guard, per-user/IP rate limiters, JSON error handler
-│       ├── models/               # Mongoose schemas: User, Subscription, Usage, HumanizationHistory, Payment, WebhookEvent
+│       ├── controllers/          # HTTP request/response controllers (health, account, humanize, billing, admin)
+│       ├── middleware/           # Clerk JWT auth, Admin allowlist guard, DB guard, rate limiters, JSON error handler
+│       ├── models/               # Mongoose schemas: User, Subscription, Usage, HumanizationHistory, Payment, WebhookEvent, PaymentAuditLog
 │       ├── routes/               # Express v1 routers (/api/v1/*)
 │       ├── services/
 │       │   ├── ai/               # Modular AI abstraction (Gemini primary, OpenAI alternate, future custom QLoRA)
-│       │   ├── billing/          # Razorpay SDK wrapper, plan catalog, entitlement resolver, webhook processor
+│       │   ├── billing/          # Cashfree PG SDK wrapper, plan catalog, entitlement resolver, webhook processor
+│       │   ├── admin/            # Cashfree overview, transaction reconciliation, and audited subscription revocation
 │       │   ├── account.service.ts# Idempotent user init, dashboard queries, paginated history
 │       │   ├── humanize.service.ts# Atomic reservation -> AI rewrite -> history save -> commit/refund lifecycle
 │       │   └── usage.service.ts  # Atomic Free lifetime & monthly paid quota enforcement
@@ -75,7 +77,7 @@ TuringPass/
   - **Clerk:** Publishable + Secret keys for authentication
   - **MongoDB Atlas:** Database connection URI (`humanizeai` database)
   - **Google Gemini API (or OpenAI):** Backend API key for live AI rewriting
-  - **Razorpay (Optional until live billing):** Test/Live API keys, Webhook Secret, and Monthly Plan IDs
+  - **Cashfree (Optional until live billing):** Sandbox/Production Client ID, Client Secret, Webhook Secret, and Admin Allowlist
 
 ---
 
@@ -111,11 +113,13 @@ Copy the example templates to local untracked files (never commit `.env` or `.en
 | `GEMINI_MODEL` | Active Gemini model identifier | `gemini-3.5-flash-lite` |
 | `GEMINI_TIMEOUT_MS` / `GEMINI_MAX_INPUT_WORDS` | Provider-specific timeout & input limit | `60000` / `3000` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Alternate OpenAI Responses API configuration | Secret / `gpt-6.2-sol` |
-| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Razorpay API key pair (backend holds secret) | Secret |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook HMAC verification secret | Secret |
-| `RAZORPAY_CURRENCY` / `RAZORPAY_SUBSCRIPTION_TOTAL_COUNT` | Subscription currency & billing cycles count | `INR` / `120` |
-| `RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PRO_YEARLY_PLAN_ID`, `RAZORPAY_PRO_PRICE_PAISE`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE`, `RAZORPAY_PRO_WORD_LIMIT` | Pro monthly/yearly plan IDs, paise prices, monthly word cap | Plan IDs / `39900` / `299900` / `30000` |
-| `RAZORPAY_PREMIUM_PLAN_ID`, `RAZORPAY_PREMIUM_YEARLY_PLAN_ID`, `RAZORPAY_PREMIUM_PRICE_PAISE`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE`, `RAZORPAY_PREMIUM_WORD_LIMIT` | Premium monthly/yearly plan IDs, paise prices, monthly word cap | Plan IDs / `69900` / `599900` / `100000` |
+| `CASHFREE_ENVIRONMENT` / `CASHFREE_API_VERSION` | Cashfree mode (`sandbox` \| `production`) and PG API version | `sandbox` / `2026-01-01` |
+| `CASHFREE_CLIENT_ID` / `CASHFREE_CLIENT_SECRET` | Cashfree API credentials (Client Secret strictly backend-only) | Secret |
+| `CASHFREE_WEBHOOK_SECRET` / `CASHFREE_WEBHOOK_TOLERANCE_SECONDS` | Optional dedicated webhook secret (defaults to Client Secret) & replay window | Secret / `600` |
+| `CASHFREE_CURRENCY` / `CASHFREE_FALLBACK_CUSTOMER_PHONE` | Payment currency & fallback phone required by Cashfree Orders API | `INR` / `9999999999` |
+| `CASHFREE_PRO_PRICE_PAISE`, `CASHFREE_PRO_YEARLY_PRICE_PAISE`, `CASHFREE_PRO_WORD_LIMIT` | Pro monthly/yearly paise prices and monthly word allowance | `39900` / `299900` / `30000` |
+| `CASHFREE_PREMIUM_PRICE_PAISE`, `CASHFREE_PREMIUM_YEARLY_PRICE_PAISE`, `CASHFREE_PREMIUM_WORD_LIMIT` | Premium monthly/yearly paise prices and monthly word allowance | `69900` / `599900` / `100000` |
+| `ADMIN_USER_IDS` / `ADMIN_EMAIL` | Protected backend allowlist for `/api/v1/admin/*` routes | Optional |
 
 ### Frontend Variables (`frontend/.env.local`)
 
@@ -167,10 +171,10 @@ All protected endpoints require `Authorization: Bearer <Clerk_Session_JWT>` and 
 | `POST /api/v1/humanize` | Clerk JWT | User/IP (`30/15m`) + DB | Validates text/tone/length, atomically reserves credits, calls AI, saves history, refunds on error |
 | `GET /api/v1/billing/plans` | Public | Global IP | Returns plan pricing, allowances, and checkout availability flags |
 | `GET /api/v1/billing/status` | Clerk JWT | User/IP (`30/15m`) + DB | Returns current subscription state and payment receipts |
-| `POST /api/v1/billing/checkout` | Clerk JWT | User/IP (`30/15m`) + DB | Validates Razorpay remote plan price & creates pending checkout subscription |
-| `POST /api/v1/billing/verify` | Clerk JWT | User/IP (`30/15m`) + DB | Validates ownership, timing-safe HMAC signature, & remote payment state before activation |
-| `POST /api/v1/billing/cancel` | Clerk JWT | User/IP (`30/15m`) + DB | Cancels active Razorpay subscription (respects cycle-end grace when requested) |
-| `POST /api/v1/billing/webhook` | `x-razorpay-signature` | Global IP + DB | Raw-body HMAC verification + idempotent webhook processing |
+| `POST /api/v1/billing/orders` | Clerk JWT | User/IP (`30/15m`) + DB | Creates Cashfree PG order with server-computed INR amount & returns checkout `paymentSessionId` |
+| `POST /api/v1/billing/verify` | Clerk JWT | User/IP (`30/15m`) + DB | Verifies order ownership, Cashfree `PGFetchOrder` + `PGOrderFetchPayments`, amount & currency before activation |
+| `POST /api/v1/billing/webhook` | `x-webhook-signature` + `x-webhook-timestamp` | Global IP + DB | Timing-safe Base64 HMAC verification (`timestamp + rawBody`) + idempotent Cashfree webhook handling |
+| `GET/POST /api/v1/admin/*` | Clerk JWT + Admin Allowlist | User/IP + DB | Admin Cashfree overview, searchable transactions, reconciliation, subscription history, audited revoke |
 
 ---
 
@@ -185,17 +189,16 @@ All protected endpoints require `Authorization: Bearer <Clerk_Session_JWT>` and 
 
 ## Subscription & Quota Logic
 
-1. **Free Tier Protection:** `User.wordsUsed` strictly tracks Free lifetime consumption against `User.freeWordLimit` (`300`). Paid usage is isolated in monthly `Usage` documents keyed by `billingCycleKey` (`rzp_<subId>_<periodStartSec>`), so subscribing to Pro/Premium and later expiring/cancelling preserves exact prior Free word consumption and `HumanizationHistory`.
+1. **Free Tier Protection:** `User.wordsUsed` strictly tracks Free lifetime consumption against `User.freeWordLimit` (`300`). Paid usage is isolated in monthly `Usage` documents keyed by `billingCycleKey` (`cf_ord_<orderId>:m0..m11`), so purchasing Pro/Premium and later expiring preserves exact prior Free word consumption and `HumanizationHistory`.
 2. **Concurrency & Refunds:** Credits are reserved atomically via MongoDB conditional updates (`$expr: { $lte: [used + requested, limit] }`). If AI generation fails, times out, returns empty output, or history persistence fails, reserved credits are automatically refunded and no partial history is stored.
-3. **Billing Verification:** Plans only activate after server-side Razorpay signature verification (`crypto.timingSafeEqual` on `HMAC-SHA256`) and remote `plans.fetch` / `subscriptions.fetch` / `payments.fetch` amount & currency verification, or idempotent raw-body webhook processing (`WebhookEvent` deduplication).
+3. **Billing Verification & Expiry:** Paid plans have fixed 1-month or 12-month UTC terms with manual renewal (no automatic recurring charges). Plans only activate after server-side Cashfree `PGFetchOrder` + `PGOrderFetchPayments` verification (amount, currency, and `SUCCESS` settlement) or timing-safe Base64 HMAC webhook processing (`WebhookEvent` deduplication), and automatically return to Free once `currentPeriodEnd <= now`.
 
 ---
 
 ## Known Limitations
 
-- **Live Razorpay Checkout Pending Credentials:** Razorpay merchant keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and Plan IDs (`RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PREMIUM_PLAN_ID`) are intentionally unconfigured in local `.env`; live gateway checkout cannot process transactions until configured.
+- **Cashfree Sandbox Checkout Pending Credentials:** Cashfree merchant credentials (`CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, optional `CASHFREE_WEBHOOK_SECRET`) are configured separately in local `backend/.env`; live/sandbox gateway transactions cannot be initiated until credentials are supplied.
 - **Single-Instance Rate-Limit Store:** Express `express-rate-limit` uses in-memory storage. Horizontally scaling multiple backend instances requires attaching a shared Redis store.
-- **Paid Plan Switching (Pro -> Premium):** Activating a new higher-tier Razorpay subscription does not automatically cancel an existing active lower-tier Razorpay subscription in Razorpay's API yet; plan switches should cancel the prior remote subscription once live billing verification runs.
 - **MongoDB Standalone vs Replica Set Transactions:** `runInTransaction` uses multi-document ACID transactions on MongoDB Atlas replica sets and safely falls back to sequential atomic operations on standalone MongoDB instances without replica sets.
 - **Minor LLM Formatting Nuance:** Under `academic` mode, Gemini may occasionally wrap plain-text statistical notations (e.g., `N = 1,420`, `p < 0.01`) in inline math delimiters (`$...$`). Always verify mathematical notation in the side-by-side comparison pane before publishing.
 - **Free-Tier AI Quota:** Development Gemini API keys remain subject to upstream free-tier RPM and daily token ceilings; traffic spikes can trigger HTTP `429 AI_RATE_LIMITED` or `503`.
@@ -209,5 +212,5 @@ For step-by-step controlled staging setup, see [STAGING_DEPLOYMENT_GUIDE.md](STA
 - **Rotate Development Keys Before Production:** Replace any development Clerk, Gemini, OpenAI, and MongoDB Atlas credentials with scoped production secrets in cloud secret managers (Vercel Env Vars for `frontend/`, AWS Secrets Manager / ECS / App Runner env vars for `backend/`).
 - **Proxy Configuration:** Set `TRUST_PROXY` to your exact reverse proxy hop count (e.g., `1` behind AWS ALB/Render, `2` behind Cloudflare + ALB) so rate limiters inspect true client IPs.
 - **Strict CORS & `azp` Lock:** Restrict `CORS_ORIGINS` and `CLERK_AUTHORIZED_PARTIES` strictly to your production HTTPS frontend domain (no `localhost` in production).
-- **HTTPS Webhook Endpoint:** Expose `POST /api/v1/billing/webhook` strictly over TLS (`https://`) in Razorpay Dashboard and enable `subscription.activated`, `subscription.charged`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.pending`, and `payment.failed`.
+- **HTTPS Webhook Endpoint:** Expose `POST /api/v1/billing/webhook` strictly over TLS (`https://`) in the Cashfree Merchants Dashboard and enable `PAYMENT_SUCCESS_WEBHOOK`, `PAYMENT_FAILED_WEBHOOK`, `PAYMENT_USER_DROPPED_WEBHOOK`, and `REFUND_STATUS_WEBHOOK`.
 - **Database Hardening:** Enable MongoDB Atlas IP access lists (cloud NAT/egress IPs), TLS enforcement, and least-privilege DB credentials scoped strictly to the `humanizeai` database.

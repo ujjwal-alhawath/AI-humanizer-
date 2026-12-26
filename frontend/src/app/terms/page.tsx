@@ -51,14 +51,15 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-base font-semibold text-foreground">
-            3. Subscriptions, Upgrades &amp; Cancellations
+            3. Paid Terms, Renewals &amp; Expiry
           </h2>
           <p className="mt-1.5">
-            Paid monthly quotas activate only after server-verified Razorpay confirmation and
-            apply strictly to the active billing period (unused monthly words do not roll over).
-            Cancelling auto-renewal keeps your remaining paid monthly allowance active until the
-            end of the current billing period, after which your account returns to the Free
-            tier with your original 300-word Free balance ledger preserved.
+            Paid Pro and Premium plans activate only after server-verified Cashfree payment
+            confirmation and grant a monthly word allowance across the selected fixed 1-month
+            or 12-month term (unused monthly words do not roll over). Plans require manual
+            purchase again after expiry with no auto-debit; once the paid period ends without
+            renewal, your account automatically returns to the Free tier with your original
+            300-word Free balance ledger preserved.
           </p>
         </section>
 
@@ -67,9 +68,9 @@ export default function TermsPage() {
             4. Monetary Refund Policy (Pending Commercial Counsel)
           </h2>
           <p className="mt-1.5">
-            Live paid transactions remain disabled during staging validation. Before activating
-            live Razorpay billing, commercial support contact details, statutory cooling-off
-            rights, duplicate-charge reversal procedures, and non-refundable partial-cycle
+            Payments are currently operating in Cashfree Sandbox Mode during verification. Before
+            enabling live Cashfree production billing, commercial support contact details,
+            statutory cooling-off rights, duplicate-charge reversal procedures, and refund eligibility
             terms must be finalized with legal counsel.
           </p>
         </section>

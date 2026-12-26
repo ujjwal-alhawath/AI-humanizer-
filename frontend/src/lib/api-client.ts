@@ -1,7 +1,12 @@
 import type { BillingInterval } from "@/lib/plans";
 import type {
   AdminAuditLogListDto,
-  AdminPaymentListDto,
+  AdminPaymentOverviewDto,
+  AdminSubscriptionDetailDto,
+  AdminSubscriptionItemDto,
+  AdminSubscriptionListDto,
+  AdminTransactionDetailDto,
+  AdminTransactionListDto,
   ApiErrorResponse,
   ApiSuccessResponse,
   BillingCheckoutDto,
@@ -13,11 +18,9 @@ import type {
   HealthCheckData,
   HumanizeRequestPayload,
   HumanizeResponseDto,
-  ManualPaymentConfigDto,
-  ManualPaymentRequestDto,
-  ManualPaymentRequestStatus,
   PaidPlanId,
   PaginatedHistoryDto,
+  PaymentRecordStatus,
   SubscriptionSummaryDto,
   UserProfileDto,
 } from "@/types/api";
@@ -104,14 +107,13 @@ async function apiFetch<T>(
         }, options.timeoutMs)
       : null;
 
-  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
   if (options.bearerToken) {
     headers.Authorization = `Bearer ${options.bearerToken}`;
   }
-  if (options.body !== undefined && !isFormData) {
+  if (options.body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -125,17 +127,10 @@ async function apiFetch<T>(
       );
     }
 
-    const requestBody: BodyInit | undefined =
-      options.body === undefined
-        ? undefined
-        : isFormData
-          ? (options.body as FormData)
-          : JSON.stringify(options.body);
-
     const response = await fetch(`${apiBaseUrl}${path}`, {
       method: options.method,
       headers,
-      ...(requestBody !== undefined ? { body: requestBody } : {}),
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       cache: "no-store",
       signal: controller.signal,
     });
@@ -185,29 +180,23 @@ export async function initializeAuthenticatedUser(
   });
 }
 
-export interface VerifiedSessionInfo {
-  verified: true;
-  clerkUserId: string;
-  sessionId: string | null;
-  databaseStatus: string;
-}
-
-export async function fetchVerifiedSession(
+export async function fetchCurrentUserProfile(
   bearerToken: string,
-): Promise<VerifiedSessionInfo> {
-  return apiFetch<VerifiedSessionInfo>("/users/session", {
+  signal?: AbortSignal,
+): Promise<{ user: UserProfileDto }> {
+  return apiFetch<{ user: UserProfileDto }>("/users/me", {
     method: "GET",
     bearerToken,
+    signal,
   });
 }
 
 export async function fetchAuthenticatedDashboard(
   bearerToken: string,
-  historyLimit = 10,
+  limit = 10,
   signal?: AbortSignal,
 ): Promise<DashboardDataDto> {
-  const params = new URLSearchParams({ limit: String(historyLimit) });
-  return apiFetch<DashboardDataDto>(`/dashboard?${params.toString()}`, {
+  return apiFetch<DashboardDataDto>(`/dashboard?limit=${limit}`, {
     method: "GET",
     bearerToken,
     signal,
@@ -264,19 +253,21 @@ export async function fetchBillingStatus(
   });
 }
 
-export async function createBillingCheckout(
+export async function createBillingOrderCheckout(
   bearerToken: string,
   plan: PaidPlanId,
   billingInterval: BillingInterval = "monthly",
   signal?: AbortSignal,
 ): Promise<BillingCheckoutDto> {
-  return apiFetch<BillingCheckoutDto>("/billing/checkout", {
+  return apiFetch<BillingCheckoutDto>("/billing/orders", {
     method: "POST",
     bearerToken,
     body: { plan, billingInterval },
     signal,
   });
 }
+
+export const createBillingCheckout = createBillingOrderCheckout;
 
 export async function verifyBillingPayment(
   bearerToken: string,
@@ -304,139 +295,27 @@ export async function cancelActiveSubscription(
   });
 }
 
-async function apiFetchBlob(
-  path: string,
+export async function fetchAdminOverview(
   bearerToken: string,
   signal?: AbortSignal,
-): Promise<Blob> {
-  const apiBaseUrl = getApiBaseUrl();
-  if (!apiBaseUrl) {
-    throw new BackendApiError(
-      "Backend API endpoint (NEXT_PUBLIC_API_URL) is not configured for this environment.",
-      500,
-      "API_URL_NOT_CONFIGURED",
-    );
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${bearerToken}`,
-      },
-      cache: "no-store",
-      signal,
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error;
-    }
-    if (error instanceof Error && error.name === "AbortError") {
-      throw error;
-    }
-    throw new BackendApiError(
-      "Unable to reach the Humanize AI backend API server.",
-      0,
-      "NETWORK_ERROR",
-    );
-  }
-
-  if (!response.ok) {
-    const errBody = (await response.json().catch(() => null)) as ApiErrorResponse | null;
-    const code = errBody?.error?.code ?? `HTTP_${response.status}`;
-    const message = errBody?.error?.message ?? `Request failed with HTTP ${response.status}`;
-    throw new BackendApiError(message, response.status, code, errBody?.error?.details);
-  }
-
-  return await response.blob();
-}
-
-export async function fetchManualPaymentConfig(
-  bearerToken: string,
-  signal?: AbortSignal,
-): Promise<ManualPaymentConfigDto> {
-  return apiFetch<ManualPaymentConfigDto>("/payments/manual/config", {
+): Promise<AdminPaymentOverviewDto> {
+  return apiFetch<AdminPaymentOverviewDto>("/admin/overview", {
     method: "GET",
     bearerToken,
     signal,
   });
 }
 
-export async function fetchManualQrImageBlob(
-  bearerToken: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  return apiFetchBlob("/payments/manual/qr", bearerToken, signal);
-}
-
-export async function fetchOwnManualPaymentRequests(
-  bearerToken: string,
-  signal?: AbortSignal,
-): Promise<{ requests: ManualPaymentRequestDto[] }> {
-  return apiFetch<{ requests: ManualPaymentRequestDto[] }>("/payments/manual/requests", {
-    method: "GET",
-    bearerToken,
-    signal,
-  });
-}
-
-export interface ManualPaymentSubmissionInput {
-  plan: PaidPlanId;
-  billingInterval: BillingInterval;
-  transactionId: string;
-  paymentDate: string;
-  customerNote?: string;
-  screenshot: File;
-}
-
-export async function submitManualPaymentRequest(
-  bearerToken: string,
-  input: ManualPaymentSubmissionInput,
-  signal?: AbortSignal,
-): Promise<{ request: ManualPaymentRequestDto }> {
-  const formData = new FormData();
-  formData.append("plan", input.plan);
-  formData.append("billingInterval", input.billingInterval);
-  formData.append("transactionId", input.transactionId.trim());
-  formData.append("paymentDate", input.paymentDate);
-  if (input.customerNote && input.customerNote.trim().length > 0) {
-    formData.append("customerNote", input.customerNote.trim());
-  }
-  formData.append("screenshot", input.screenshot);
-
-  return apiFetch<{ request: ManualPaymentRequestDto }>("/payments/manual/requests", {
-    method: "POST",
-    bearerToken,
-    body: formData,
-    signal,
-  });
-}
-
-export async function fetchPaymentScreenshotBlob(
-  bearerToken: string,
-  screenshotPathOrId: string,
-  isAdminView = false,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const path = screenshotPathOrId.startsWith("/")
-    ? screenshotPathOrId
-    : isAdminView
-      ? `/admin/payment-requests/${screenshotPathOrId}/screenshot`
-      : `/payments/manual/requests/${screenshotPathOrId}/screenshot`;
-  return apiFetchBlob(path, bearerToken, signal);
-}
-
-export async function fetchAdminPaymentRequests(
+export async function fetchAdminTransactions(
   bearerToken: string,
   params: {
-    status?: ManualPaymentRequestStatus | "all";
+    status?: PaymentRecordStatus | "all";
     search?: string;
     page?: number;
     limit?: number;
   } = {},
   signal?: AbortSignal,
-): Promise<AdminPaymentListDto> {
+): Promise<AdminTransactionListDto> {
   const query = new URLSearchParams();
   if (params.status) query.set("status", params.status);
   if (params.search && params.search.trim().length > 0) {
@@ -446,66 +325,105 @@ export async function fetchAdminPaymentRequests(
   if (params.limit) query.set("limit", String(params.limit));
 
   const suffix = query.toString() ? `?${query.toString()}` : "";
-  return apiFetch<AdminPaymentListDto>(`/admin/payment-requests${suffix}`, {
+  return apiFetch<AdminTransactionListDto>(`/admin/transactions${suffix}`, {
     method: "GET",
     bearerToken,
     signal,
   });
 }
 
-export async function approveAdminPaymentRequest(
+export async function fetchAdminTransactionDetail(
   bearerToken: string,
-  requestId: string,
-  adminNotes?: string,
+  transactionId: string,
   signal?: AbortSignal,
-): Promise<{
-  request: ManualPaymentRequestDto;
-  subscription: SubscriptionSummaryDto;
-}> {
-  return apiFetch<{
-    request: ManualPaymentRequestDto;
-    subscription: SubscriptionSummaryDto;
-  }>(`/admin/payment-requests/${encodeURIComponent(requestId)}/approve`, {
-    method: "POST",
-    bearerToken,
-    body: adminNotes && adminNotes.trim().length > 0 ? { adminNotes: adminNotes.trim() } : {},
-    signal,
-  });
-}
-
-export async function rejectAdminPaymentRequest(
-  bearerToken: string,
-  requestId: string,
-  payload: { reason: string; adminNotes?: string },
-  signal?: AbortSignal,
-): Promise<{ request: ManualPaymentRequestDto }> {
-  return apiFetch<{ request: ManualPaymentRequestDto }>(
-    `/admin/payment-requests/${encodeURIComponent(requestId)}/reject`,
+): Promise<AdminTransactionDetailDto> {
+  return apiFetch<AdminTransactionDetailDto>(
+    `/admin/transactions/${encodeURIComponent(transactionId)}`,
     {
-      method: "POST",
+      method: "GET",
       bearerToken,
-      body: {
-        reason: payload.reason.trim(),
-        ...(payload.adminNotes && payload.adminNotes.trim().length > 0
-          ? { adminNotes: payload.adminNotes.trim() }
-          : {}),
-      },
       signal,
     },
   );
 }
 
-export async function retryAdminPaymentEmails(
+export async function reconcileAdminTransaction(
   bearerToken: string,
-  requestId: string,
+  transactionId: string,
   signal?: AbortSignal,
-): Promise<{ request: ManualPaymentRequestDto }> {
-  return apiFetch<{ request: ManualPaymentRequestDto }>(
-    `/admin/payment-requests/${encodeURIComponent(requestId)}/retry-emails`,
+): Promise<
+  AdminTransactionDetailDto & {
+    reconciliation: {
+      updatedStatus: PaymentRecordStatus;
+      activationApplied: boolean;
+      gatewayStatus: string | null;
+    };
+  }
+> {
+  return apiFetch(
+    `/admin/transactions/${encodeURIComponent(transactionId)}/reconcile`,
     {
       method: "POST",
       bearerToken,
       body: {},
+      signal,
+    },
+  );
+}
+
+export async function fetchAdminSubscriptions(
+  bearerToken: string,
+  params: {
+    status?: "all" | "active" | "expired" | "cancelled" | "free" | "paid";
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {},
+  signal?: AbortSignal,
+): Promise<AdminSubscriptionListDto> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.search && params.search.trim().length > 0) {
+    query.set("search", params.search.trim());
+  }
+  if (params.page) query.set("page", String(params.page));
+  if (params.limit) query.set("limit", String(params.limit));
+
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return apiFetch<AdminSubscriptionListDto>(`/admin/subscriptions${suffix}`, {
+    method: "GET",
+    bearerToken,
+    signal,
+  });
+}
+
+export async function fetchAdminSubscriptionDetail(
+  bearerToken: string,
+  userId: string,
+  signal?: AbortSignal,
+): Promise<AdminSubscriptionDetailDto> {
+  return apiFetch<AdminSubscriptionDetailDto>(
+    `/admin/subscriptions/${encodeURIComponent(userId)}`,
+    {
+      method: "GET",
+      bearerToken,
+      signal,
+    },
+  );
+}
+
+export async function revokeAdminSubscription(
+  bearerToken: string,
+  userId: string,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<{ subscription: AdminSubscriptionItemDto }> {
+  return apiFetch<{ subscription: AdminSubscriptionItemDto }>(
+    `/admin/subscriptions/${encodeURIComponent(userId)}/revoke`,
+    {
+      method: "POST",
+      bearerToken,
+      body: { reason: reason.trim() },
       signal,
     },
   );
@@ -522,4 +440,19 @@ export async function fetchAdminAuditLogs(
     bearerToken,
     signal,
   });
+}
+
+export async function triggerAdminExpirySweep(
+  bearerToken: string,
+  signal?: AbortSignal,
+): Promise<{ scannedCount: number; expiredCount: number }> {
+  return apiFetch<{ scannedCount: number; expiredCount: number }>(
+    "/admin/subscriptions/expire-due",
+    {
+      method: "POST",
+      bearerToken,
+      body: {},
+      signal,
+    },
+  );
 }

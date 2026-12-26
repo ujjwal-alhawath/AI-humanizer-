@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Check, Info, Minus } from "lucide-react";
+import { Check, Info, Loader2, Minus } from "lucide-react";
 import { PricingCheckoutSection } from "@/components/pricing/pricing-checkout-section";
 import { isClerkPublishableKeyConfigured } from "@/lib/clerk-config";
 import { COMMERCIAL_PLANS, FREE_PLAN, PREMIUM_PLAN, PRO_PLAN } from "@/lib/plans";
@@ -60,10 +61,10 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
     premium: true,
   },
   {
-    label: "Cancellation policy",
+    label: "Cycle expiry & renewal",
     free: "N/A",
-    pro: "Keep access until cycle end",
-    premium: "Keep access until cycle end",
+    pro: "One-time term; renew anytime",
+    premium: "One-time term; renew anytime",
   },
 ];
 
@@ -98,7 +99,15 @@ export default function PricingPage() {
       </div>
 
       <section aria-label="Plan cards" className="mt-10">
-        <PricingCheckoutSection clerkConfigured={clerkConfigured} />
+        <Suspense
+          fallback={
+            <div className="flex min-h-[240px] items-center justify-center">
+              <Loader2 className="size-5 animate-spin text-primary" />
+            </div>
+          }
+        >
+          <PricingCheckoutSection clerkConfigured={clerkConfigured} />
+        </Suspense>
       </section>
 
       <section aria-labelledby="comparison-heading" className="mt-14">

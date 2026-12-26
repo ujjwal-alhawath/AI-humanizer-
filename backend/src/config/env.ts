@@ -4,9 +4,19 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
 const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const envPath = path.join(backendRoot, '.env');
+const requestedEnvFile = process.env.BACKEND_ENV_FILE?.trim();
+const envPath = requestedEnvFile
+  ? path.isAbsolute(requestedEnvFile)
+    ? requestedEnvFile
+    : path.join(backendRoot, requestedEnvFile)
+  : path.join(backendRoot, '.env');
 
-if (fs.existsSync(envPath)) {
+if (requestedEnvFile) {
+  if (!fs.existsSync(envPath)) {
+    throw new Error(`Configured BACKEND_ENV_FILE does not exist: ${requestedEnvFile}`);
+  }
+  dotenv.config({ path: envPath });
+} else if (fs.existsSync(envPath)) {
   dotenv.config({ path: envPath });
 } else {
   dotenv.config();
@@ -14,6 +24,7 @@ if (fs.existsSync(envPath)) {
 
 export type NodeEnvironment = 'development' | 'production' | 'test';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type CashfreeEnvironmentMode = 'sandbox' | 'production';
 
 export interface AppConfig {
   readonly nodeEnv: NodeEnvironment;
@@ -69,23 +80,22 @@ export interface AppConfig {
     readonly aiConfigured: boolean;
     readonly paymentsConfigured: boolean;
   };
-  readonly razorpay: {
-    readonly keyId: string | undefined;
-    readonly keySecret: string | undefined;
+  readonly cashfree: {
+    readonly environment: CashfreeEnvironmentMode;
+    readonly clientId: string | undefined;
+    readonly clientSecret: string | undefined;
+    readonly apiVersion: string;
     readonly webhookSecret: string | undefined;
+    readonly webhookToleranceSeconds: number;
     readonly currency: string;
-    readonly totalCount: number;
+    readonly fallbackCustomerPhone: string;
     readonly plans: {
       readonly pro: {
-        readonly planId: string | undefined;
-        readonly yearlyPlanId: string | undefined;
         readonly pricePaise: number;
         readonly yearlyPricePaise: number;
         readonly wordLimit: number;
       };
       readonly premium: {
-        readonly planId: string | undefined;
-        readonly yearlyPlanId: string | undefined;
         readonly pricePaise: number;
         readonly yearlyPricePaise: number;
         readonly wordLimit: number;
@@ -93,31 +103,13 @@ export interface AppConfig {
     };
     readonly configured: boolean;
     readonly webhookConfigured: boolean;
+    readonly environmentError: string | undefined;
   };
   readonly appBaseUrl: string;
   readonly admin: {
     readonly email: string | undefined;
     readonly userIds: readonly string[];
     readonly supportEmail: string | undefined;
-    readonly configured: boolean;
-  };
-  readonly manualPayments: {
-    readonly upiId: string | undefined;
-    readonly upiQrImagePath: string | undefined;
-    readonly bankAccountName: string | undefined;
-    readonly bankAccountNumber: string | undefined;
-    readonly bankIfsc: string | undefined;
-    readonly bankName: string | undefined;
-    readonly screenshotsDir: string;
-    readonly maxScreenshotBytes: number;
-  };
-  readonly smtp: {
-    readonly host: string;
-    readonly port: number;
-    readonly secure: boolean;
-    readonly user: string | undefined;
-    readonly pass: string | undefined;
-    readonly from: string | undefined;
     readonly configured: boolean;
   };
 }
@@ -217,9 +209,7 @@ function parseCorsOriginsForEnv(
       }
 
       if (parsedUrl.protocol !== 'https:') {
-        throw new Error(
-          `Production CORS_ORIGINS must use HTTPS: "${origin}"`,
-        );
+        throw new Error(`Production CORS_ORIGINS must use HTTPS: "${origin}"`);
       }
 
       if (
@@ -227,14 +217,25 @@ function parseCorsOriginsForEnv(
         parsedUrl.hostname === '127.0.0.1' ||
         parsedUrl.hostname === '::1'
       ) {
-        throw new Error(
-          `Production CORS_ORIGINS must not contain localhost URLs: "${origin}"`,
-        );
+        throw new Error(`Production CORS_ORIGINS must not contain localhost URLs: "${origin}"`);
       }
     }
   }
 
   return origins;
+}
+
+function parseCashfreeApiVersion(value: string | undefined): string {
+  const raw = parseOptionalString(value) ?? '2026-01-01';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    throw new Error(`Invalid CASHFREE_API_VERSION environment variable: "${value}"`);
+  }
+  return raw;
+}
+
+function parseFallbackPhone(value: string | undefined): string {
+  const digits = (parseOptionalString(value) ?? '9999999999').replace(/[^\d+]/g, '');
+  return digits.length >= 10 ? digits : '9999999999';
 }
 
 const nodeEnv = parseNodeEnv(process.env.NODE_ENV);
@@ -319,69 +320,174 @@ const aiConfigured =
 const databaseConfigured = Boolean(mongodbUri);
 const authConfigured = Boolean(clerkSecretKey || clerkJwtKey);
 
-const rawRazorpayKeyId = parseOptionalString(process.env.RAZORPAY_KEY_ID);
-const rawRazorpayKeySecret = parseOptionalString(process.env.RAZORPAY_KEY_SECRET);
-const rawRazorpayWebhookSecret = parseOptionalString(process.env.RAZORPAY_WEBHOOK_SECRET);
-const razorpayKeyId = isConfiguredSecret(rawRazorpayKeyId) ? rawRazorpayKeyId : undefined;
-const razorpayKeySecret = isConfiguredSecret(rawRazorpayKeySecret)
-  ? rawRazorpayKeySecret
-  : undefined;
-const razorpayWebhookSecret = isConfiguredSecret(rawRazorpayWebhookSecret)
-  ? rawRazorpayWebhookSecret
-  : undefined;
-const razorpayCurrency = (parseOptionalString(process.env.RAZORPAY_CURRENCY) ?? 'INR').toUpperCase();
-const razorpayTotalCount = parsePositiveInt(
-  process.env.RAZORPAY_SUBSCRIPTION_TOTAL_COUNT,
-  120,
-  'RAZORPAY_SUBSCRIPTION_TOTAL_COUNT',
-);
-const rawProPlanId = parseOptionalString(process.env.RAZORPAY_PRO_PLAN_ID);
-const rawProYearlyPlanId = parseOptionalString(process.env.RAZORPAY_PRO_YEARLY_PLAN_ID);
-const rawPremiumPlanId = parseOptionalString(process.env.RAZORPAY_PREMIUM_PLAN_ID);
-const rawPremiumYearlyPlanId = parseOptionalString(process.env.RAZORPAY_PREMIUM_YEARLY_PLAN_ID);
-const razorpayProPlanId = isConfiguredSecret(rawProPlanId) ? rawProPlanId : undefined;
-const razorpayProYearlyPlanId = isConfiguredSecret(rawProYearlyPlanId)
-  ? rawProYearlyPlanId
-  : undefined;
-const razorpayPremiumPlanId = isConfiguredSecret(rawPremiumPlanId) ? rawPremiumPlanId : undefined;
-const razorpayPremiumYearlyPlanId = isConfiguredSecret(rawPremiumYearlyPlanId)
-  ? rawPremiumYearlyPlanId
-  : undefined;
-const razorpayProPricePaise = parsePositiveInt(
-  process.env.RAZORPAY_PRO_PRICE_PAISE,
-  39900,
-  'RAZORPAY_PRO_PRICE_PAISE',
-);
-const razorpayProYearlyPricePaise = parsePositiveInt(
-  process.env.RAZORPAY_PRO_YEARLY_PRICE_PAISE,
-  299900,
-  'RAZORPAY_PRO_YEARLY_PRICE_PAISE',
-);
-const razorpayPremiumPricePaise = parsePositiveInt(
-  process.env.RAZORPAY_PREMIUM_PRICE_PAISE,
-  69900,
-  'RAZORPAY_PREMIUM_PRICE_PAISE',
-);
-const razorpayPremiumYearlyPricePaise = parsePositiveInt(
-  process.env.RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE,
-  599900,
-  'RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE',
-);
-const razorpayProWordLimit = parsePositiveInt(
-  process.env.RAZORPAY_PRO_WORD_LIMIT,
-  30000,
-  'RAZORPAY_PRO_WORD_LIMIT',
-);
-const razorpayPremiumWordLimit = parsePositiveInt(
-  process.env.RAZORPAY_PREMIUM_WORD_LIMIT,
-  100000,
-  'RAZORPAY_PREMIUM_WORD_LIMIT',
-);
-const paymentsConfigured = Boolean(razorpayKeyId && razorpayKeySecret);
-const webhookConfigured = Boolean(razorpayWebhookSecret);
-
 const rawAppBaseUrl = parseOptionalString(process.env.APP_BASE_URL) ?? 'http://localhost:3000';
 const appBaseUrl = rawAppBaseUrl.replace(/\/+$/, '');
+
+export function validateCashfreeCredentialsForEnvironment(
+  environment: CashfreeEnvironmentMode,
+  credentials: {
+    readonly clientId?: string;
+    readonly clientSecret?: string;
+    readonly webhookSecret?: string;
+  },
+): string | undefined {
+  const clientId = credentials.clientId?.trim() ?? '';
+  const clientSecret = credentials.clientSecret?.trim() ?? '';
+  const webhookSecret = credentials.webhookSecret?.trim() ?? '';
+
+  if (environment === 'production') {
+    if (
+      /^TEST\d/i.test(clientId) ||
+      /^cfsk_ma_test_/i.test(clientSecret) ||
+      /^cfsk_ma_test_/i.test(webhookSecret)
+    ) {
+      return 'Sandbox Cashfree credentials cannot be used when CASHFREE_ENVIRONMENT=production.';
+    }
+    return undefined;
+  }
+
+  if (/^cfsk_ma_prod_/i.test(clientSecret) || /^cfsk_ma_prod_/i.test(webhookSecret)) {
+    return 'Production Cashfree credentials cannot be used when CASHFREE_ENVIRONMENT=sandbox.';
+  }
+
+  return undefined;
+}
+
+export function validateCashfreeEnvironmentSetting(params: {
+  readonly rawEnvironment: string | undefined;
+  readonly nodeEnv: NodeEnvironment;
+  readonly appBaseUrl: string;
+  readonly allowProductionOverride?: string;
+  readonly clientId?: string;
+  readonly clientSecret?: string;
+  readonly webhookSecret?: string;
+}): {
+  readonly environment: CashfreeEnvironmentMode;
+  readonly environmentError: string | undefined;
+} {
+  const normalized = (params.rawEnvironment ?? 'sandbox').trim().toLowerCase();
+  const isProd = normalized === 'production' || normalized === 'prod';
+  const isSandbox = normalized === '' || normalized === 'sandbox' || normalized === 'test';
+
+  if (!isProd && !isSandbox) {
+    return {
+      environment: 'sandbox',
+      environmentError: `Invalid CASHFREE_ENVIRONMENT value "${params.rawEnvironment}". Expected "sandbox" or "production".`,
+    };
+  }
+
+  if (isProd) {
+    if (params.nodeEnv !== 'production') {
+      return {
+        environment: 'production',
+        environmentError:
+          'CASHFREE_ENVIRONMENT=production cannot be activated when NODE_ENV is not "production". Use "sandbox" for local development and testing.',
+      };
+    }
+
+    if (params.allowProductionOverride?.trim().toLowerCase() !== 'true') {
+      return {
+        environment: 'production',
+        environmentError:
+          'CASHFREE_ENVIRONMENT=production is blocked unless ALLOW_CASHFREE_PRODUCTION=true is explicitly set.',
+      };
+    }
+
+    if (
+      !params.appBaseUrl.startsWith('https://') ||
+      /\/\/(localhost|127\.0\.0\.1|::1)(:|\/|$)/i.test(params.appBaseUrl)
+    ) {
+      return {
+        environment: 'production',
+        environmentError:
+          'CASHFREE_ENVIRONMENT=production requires a non-localhost HTTPS APP_BASE_URL.',
+      };
+    }
+
+    const credentialError = validateCashfreeCredentialsForEnvironment('production', {
+      clientId: params.clientId,
+      clientSecret: params.clientSecret,
+      webhookSecret: params.webhookSecret,
+    });
+    return { environment: 'production', environmentError: credentialError };
+  }
+
+  const credentialError = validateCashfreeCredentialsForEnvironment('sandbox', {
+    clientId: params.clientId,
+    clientSecret: params.clientSecret,
+    webhookSecret: params.webhookSecret,
+  });
+  return { environment: 'sandbox', environmentError: credentialError };
+}
+
+const rawCashfreeClientId = parseOptionalString(process.env.CASHFREE_CLIENT_ID);
+const rawCashfreeClientSecret = parseOptionalString(process.env.CASHFREE_CLIENT_SECRET);
+const rawCashfreeWebhookSecret = parseOptionalString(process.env.CASHFREE_WEBHOOK_SECRET);
+
+const cashfreeClientId = isConfiguredSecret(rawCashfreeClientId) ? rawCashfreeClientId : undefined;
+const cashfreeClientSecret = isConfiguredSecret(rawCashfreeClientSecret)
+  ? rawCashfreeClientSecret
+  : undefined;
+const cashfreeWebhookSecret = isConfiguredSecret(rawCashfreeWebhookSecret)
+  ? rawCashfreeWebhookSecret
+  : undefined;
+
+const cashfreeEnvValidation = validateCashfreeEnvironmentSetting({
+  rawEnvironment: process.env.CASHFREE_ENVIRONMENT,
+  nodeEnv,
+  appBaseUrl,
+  allowProductionOverride: process.env.ALLOW_CASHFREE_PRODUCTION,
+  clientId: cashfreeClientId,
+  clientSecret: cashfreeClientSecret,
+  webhookSecret: cashfreeWebhookSecret,
+});
+const cashfreeEnvironment = cashfreeEnvValidation.environment;
+const cashfreeEnvironmentError = cashfreeEnvValidation.environmentError;
+
+const cashfreeApiVersion = parseCashfreeApiVersion(process.env.CASHFREE_API_VERSION);
+const cashfreeWebhookToleranceSeconds = parsePositiveInt(
+  process.env.CASHFREE_WEBHOOK_TOLERANCE_SECONDS,
+  600,
+  'CASHFREE_WEBHOOK_TOLERANCE_SECONDS',
+);
+const cashfreeCurrency = (parseOptionalString(process.env.CASHFREE_CURRENCY) ?? 'INR').toUpperCase();
+const cashfreeFallbackPhone = parseFallbackPhone(process.env.CASHFREE_FALLBACK_CUSTOMER_PHONE);
+
+const cashfreeProPricePaise = parsePositiveInt(
+  process.env.CASHFREE_PRO_PRICE_PAISE,
+  39900,
+  'CASHFREE_PRO_PRICE_PAISE',
+);
+const cashfreeProYearlyPricePaise = parsePositiveInt(
+  process.env.CASHFREE_PRO_YEARLY_PRICE_PAISE,
+  299900,
+  'CASHFREE_PRO_YEARLY_PRICE_PAISE',
+);
+const cashfreeProWordLimit = parsePositiveInt(
+  process.env.CASHFREE_PRO_WORD_LIMIT,
+  30000,
+  'CASHFREE_PRO_WORD_LIMIT',
+);
+const cashfreePremiumPricePaise = parsePositiveInt(
+  process.env.CASHFREE_PREMIUM_PRICE_PAISE,
+  69900,
+  'CASHFREE_PREMIUM_PRICE_PAISE',
+);
+const cashfreePremiumYearlyPricePaise = parsePositiveInt(
+  process.env.CASHFREE_PREMIUM_YEARLY_PRICE_PAISE,
+  599900,
+  'CASHFREE_PREMIUM_YEARLY_PRICE_PAISE',
+);
+const cashfreePremiumWordLimit = parsePositiveInt(
+  process.env.CASHFREE_PREMIUM_WORD_LIMIT,
+  100000,
+  'CASHFREE_PREMIUM_WORD_LIMIT',
+);
+
+const paymentsConfigured = Boolean(
+  cashfreeClientId && cashfreeClientSecret && !cashfreeEnvironmentError,
+);
+const webhookConfigured = Boolean(cashfreeWebhookSecret || cashfreeClientSecret);
 
 const rawAdminEmail = parseOptionalString(process.env.ADMIN_EMAIL);
 const adminEmail = isConfiguredSecret(rawAdminEmail) ? rawAdminEmail!.toLowerCase() : undefined;
@@ -389,43 +495,8 @@ const adminUserIds = parseCommaList(process.env.ADMIN_USER_IDS, '').filter((id) 
   isConfiguredSecret(id),
 );
 const rawSupportEmail = parseOptionalString(process.env.SUPPORT_EMAIL);
-
-const rawUpiId = parseOptionalString(process.env.UPI_ID);
-const upiId = isConfiguredSecret(rawUpiId) ? rawUpiId : undefined;
-const rawUpiQrImagePath = parseOptionalString(process.env.UPI_QR_IMAGE_PATH);
-const upiQrImagePath = isConfiguredSecret(rawUpiQrImagePath) ? rawUpiQrImagePath : undefined;
-const rawBankAccountName = parseOptionalString(process.env.BANK_ACCOUNT_NAME);
-const bankAccountName = isConfiguredSecret(rawBankAccountName) ? rawBankAccountName : undefined;
-const rawBankAccountNumber = parseOptionalString(process.env.BANK_ACCOUNT_NUMBER);
-const bankAccountNumber = isConfiguredSecret(rawBankAccountNumber)
-  ? rawBankAccountNumber
-  : undefined;
-const rawBankIfsc = parseOptionalString(process.env.BANK_IFSC);
-const bankIfsc = isConfiguredSecret(rawBankIfsc) ? rawBankIfsc : undefined;
-const rawBankName = parseOptionalString(process.env.BANK_NAME);
-const bankName = isConfiguredSecret(rawBankName) ? rawBankName : undefined;
-
-const rawScreenshotsDir = parseOptionalString(process.env.PAYMENT_SCREENSHOTS_DIR);
-const screenshotsDir = rawScreenshotsDir
-  ? path.resolve(backendRoot, rawScreenshotsDir)
-  : path.join(backendRoot, 'storage', 'payment-screenshots');
-
-const smtpHost = parseOptionalString(process.env.SMTP_HOST) ?? 'smtp.gmail.com';
-const smtpPort = parsePositiveInt(process.env.SMTP_PORT, 465, 'SMTP_PORT');
-const smtpSecure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE.trim() === 'true' : smtpPort === 465;
-const rawSmtpUser = parseOptionalString(process.env.SMTP_USER);
-const smtpUser = isConfiguredSecret(rawSmtpUser) ? rawSmtpUser : undefined;
-const rawSmtpPass = parseOptionalString(process.env.SMTP_PASS);
-const smtpPass = isConfiguredSecret(rawSmtpPass) ? rawSmtpPass : undefined;
-const rawEmailFrom = parseOptionalString(process.env.EMAIL_FROM);
-const emailFrom = isConfiguredSecret(rawEmailFrom)
-  ? rawEmailFrom
-  : smtpUser
-    ? `Humanize AI <${smtpUser}>`
-    : undefined;
-const smtpConfigured = Boolean(smtpHost && smtpUser && smtpPass && emailFrom);
 const supportEmail =
-  (isConfiguredSecret(rawSupportEmail) ? rawSupportEmail : undefined) ?? emailFrom ?? adminEmail;
+  (isConfiguredSecret(rawSupportEmail) ? rawSupportEmail : undefined) ?? adminEmail;
 
 export const env: AppConfig = {
   nodeEnv,
@@ -449,7 +520,11 @@ export const env: AppConfig = {
     configured: authConfigured,
   },
   rateLimit: {
-    windowMs: parsePositiveInt(process.env.RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000, 'RATE_LIMIT_WINDOW_MS'),
+    windowMs: parsePositiveInt(
+      process.env.RATE_LIMIT_WINDOW_MS,
+      15 * 60 * 1000,
+      'RATE_LIMIT_WINDOW_MS',
+    ),
     maxRequests: parsePositiveInt(process.env.RATE_LIMIT_MAX_REQUESTS, 120, 'RATE_LIMIT_MAX_REQUESTS'),
     sensitiveMaxRequests: parsePositiveInt(
       process.env.RATE_LIMIT_SENSITIVE_MAX_REQUESTS,
@@ -485,30 +560,30 @@ export const env: AppConfig = {
     aiConfigured,
     paymentsConfigured,
   },
-  razorpay: {
-    keyId: razorpayKeyId,
-    keySecret: razorpayKeySecret,
-    webhookSecret: razorpayWebhookSecret,
-    currency: razorpayCurrency,
-    totalCount: razorpayTotalCount,
+  cashfree: {
+    environment: cashfreeEnvironment,
+    clientId: cashfreeClientId,
+    clientSecret: cashfreeClientSecret,
+    apiVersion: cashfreeApiVersion,
+    webhookSecret: cashfreeWebhookSecret,
+    webhookToleranceSeconds: cashfreeWebhookToleranceSeconds,
+    currency: cashfreeCurrency,
+    fallbackCustomerPhone: cashfreeFallbackPhone,
     plans: {
       pro: {
-        planId: razorpayProPlanId,
-        yearlyPlanId: razorpayProYearlyPlanId,
-        pricePaise: razorpayProPricePaise,
-        yearlyPricePaise: razorpayProYearlyPricePaise,
-        wordLimit: razorpayProWordLimit,
+        pricePaise: cashfreeProPricePaise,
+        yearlyPricePaise: cashfreeProYearlyPricePaise,
+        wordLimit: cashfreeProWordLimit,
       },
       premium: {
-        planId: razorpayPremiumPlanId,
-        yearlyPlanId: razorpayPremiumYearlyPlanId,
-        pricePaise: razorpayPremiumPricePaise,
-        yearlyPricePaise: razorpayPremiumYearlyPricePaise,
-        wordLimit: razorpayPremiumWordLimit,
+        pricePaise: cashfreePremiumPricePaise,
+        yearlyPricePaise: cashfreePremiumYearlyPricePaise,
+        wordLimit: cashfreePremiumWordLimit,
       },
     },
     configured: paymentsConfigured,
     webhookConfigured,
+    environmentError: cashfreeEnvironmentError,
   },
   appBaseUrl,
   admin: {
@@ -516,24 +591,5 @@ export const env: AppConfig = {
     userIds: adminUserIds,
     supportEmail,
     configured: Boolean(adminUserIds.length > 0 || adminEmail),
-  },
-  manualPayments: {
-    upiId,
-    upiQrImagePath,
-    bankAccountName,
-    bankAccountNumber,
-    bankIfsc,
-    bankName,
-    screenshotsDir,
-    maxScreenshotBytes: 5 * 1024 * 1024,
-  },
-  smtp: {
-    host: smtpHost,
-    port: smtpPort,
-    secure: smtpSecure,
-    user: smtpUser,
-    pass: smtpPass,
-    from: emailFrom,
-    configured: smtpConfigured,
   },
 };

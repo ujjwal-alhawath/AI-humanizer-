@@ -1,6 +1,6 @@
 # Humanize AI — Staging & Production Deployment Checklist
 
-Pre-deployment reference for promoting **Humanize AI** from local development into controlled **staging** (and later production) without activating live Razorpay charges prematurely.
+Pre-deployment reference for promoting **Humanize AI** from local development into controlled **staging** (and later production) without activating live Cashfree production billing prematurely.
 
 ---
 
@@ -46,7 +46,7 @@ Pre-deployment reference for promoting **Humanize AI** from local development in
   - Restrict Network Access IP Allowlist strictly to backend static NAT/egress IPs or VPC peering (avoid `0.0.0.0/0` in production).
   - Use a dedicated least-privilege database user scoped exclusively to `readWrite` on `humanizeai`.
   - Store `MONGODB_URI` strictly in your backend secret manager; rotate staging/dev passwords prior to production launch.
-- **Indexes Initialized on Startup:** `User.clerkUserId` (unique), `Subscription.userId` (unique), `Subscription.razorpaySubscriptionId` (sparse unique), `Usage.{userId, billingPeriod}` (unique), `HumanizationHistory.{userId, createdAt}`, `Payment.razorpayPaymentId` (sparse unique), `WebhookEvent.{provider, eventKey}` (unique).
+- **Indexes Initialized on Startup:** `User.clerkUserId` (unique), `Subscription.userId` (unique), `Subscription.lastOrderId` (sparse), `Subscription.lastPaymentId` (sparse), `Usage.{userId, billingPeriod}` (unique), `HumanizationHistory.{userId, createdAt}`, `Payment.cashfreeOrderId` (sparse unique), `Payment.cashfreePaymentId` (sparse unique), `WebhookEvent.{provider, eventKey}` (unique).
 
 ---
 
@@ -91,7 +91,7 @@ Pre-deployment reference for promoting **Humanize AI** from local development in
   - Database: `MONGODB_URI`
   - Auth: `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY`, `CLERK_JWT_KEY` (optional), `CLERK_AUTHORIZED_PARTIES`
   - AI: `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `GEMINI_MAX_INPUT_WORDS`, `GEMINI_MAX_OUTPUT_TOKENS`, (`OPENAI_API_KEY` if alternate provider needed)
-  - Billing (Leave `RAZORPAY_*` keys/plan IDs unset on staging until ready to test Razorpay Test Mode): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_CURRENCY=INR`, `RAZORPAY_SUBSCRIPTION_TOTAL_COUNT=120`, `RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PRO_YEARLY_PLAN_ID`, `RAZORPAY_PRO_PRICE_PAISE=39900`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE=299900`, `RAZORPAY_PRO_WORD_LIMIT=30000`, `RAZORPAY_PREMIUM_PLAN_ID`, `RAZORPAY_PREMIUM_YEARLY_PLAN_ID`, `RAZORPAY_PREMIUM_PRICE_PAISE=69900`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE=599900`, `RAZORPAY_PREMIUM_WORD_LIMIT=100000`
+  - Billing (Keep `CASHFREE_ENVIRONMENT=sandbox` during staging; unlock live production payments only when explicitly ready by setting `CASHFREE_ENVIRONMENT=production`, `ALLOW_CASHFREE_PRODUCTION=true`, strict HTTPS `APP_BASE_URL` / `CORS_ORIGINS`, and Production credentials from `backend/.env.production.example` via your cloud secret manager): `CASHFREE_ENVIRONMENT`, `ALLOW_CASHFREE_PRODUCTION`, `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, `CASHFREE_API_VERSION=2026-01-01`, `CASHFREE_WEBHOOK_SECRET`, `CASHFREE_CURRENCY=INR`, `CASHFREE_PRO_PRICE_PAISE=39900`, `CASHFREE_PRO_YEARLY_PRICE_PAISE=299900`, `CASHFREE_PRO_WORD_LIMIT=30000`, `CASHFREE_PREMIUM_PRICE_PAISE=69900`, `CASHFREE_PREMIUM_YEARLY_PRICE_PAISE=599900`, `CASHFREE_PREMIUM_WORD_LIMIT=100000`
 
 ---
 
@@ -110,7 +110,7 @@ Pre-deployment reference for promoting **Humanize AI** from local development in
 
 - **Atlas Snapshots:** Enable MongoDB Atlas Continuous Cloud Backup with Point-in-Time Recovery (PITR) for `humanizeai`.
 - **Verification Drill:** Periodically restore an automated snapshot to an isolated non-production cluster and confirm `User`, `Subscription`, `Usage`, `HumanizationHistory`, `Payment`, and `WebhookEvent` collections integrity.
-- **Billing Ledger Audit:** In case of webhook delivery outage, replay missed events from Razorpay Dashboard or verify payment state via `POST /api/v1/billing/verify` (both are idempotent via `WebhookEvent.eventKey` and `billingCycleKey`).
+- **Billing Ledger Audit:** In case of webhook delivery outage, replay missed events from the Cashfree Merchants Dashboard or reconcile/verify transactions via `POST /api/v1/billing/verify` or Admin Reconcile (all idempotent via `WebhookEvent.eventKey` and `activationApplied`).
 
 ---
 
@@ -120,7 +120,7 @@ Pre-deployment reference for promoting **Humanize AI** from local development in
 2. **Backend Rollback:** Re-deploy the prior immutable container image / Git release tag (`NODE_ENV=production`, `npm run start --workspace=backend`) and confirm `GET /api/v1/health` returns `status: ok`.
 3. **Database Compatibility:** Phase 3–4.5 schemas are backward-compatible and additive; no destructive collection drops are performed, allowing safe code rollbacks.
 4. **Emergency Kill-Switches:**
-   - Disable paid checkouts immediately without code deploy by clearing `RAZORPAY_PRO_PLAN_ID` and `RAZORPAY_PREMIUM_PLAN_ID` on backend.
+   - Disable paid checkouts immediately without code deploy by clearing `CASHFREE_CLIENT_ID` / `CASHFREE_CLIENT_SECRET` on backend.
    - Swap active AI provider without code deploy by toggling `AI_PROVIDER=openai` / `gemini`.
 
 ---

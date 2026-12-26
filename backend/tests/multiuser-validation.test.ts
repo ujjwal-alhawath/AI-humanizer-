@@ -53,7 +53,8 @@ interface StoredSub {
   cancelAtCycleEnd?: boolean;
   cancelledAt?: Date | null;
   pendingPlan?: 'free' | 'pro' | 'premium' | null;
-  razorpaySubscriptionId?: string | null;
+  lastOrderId?: string | null;
+  lastPaymentId?: string | null;
   billingCycleKey?: string | null;
 }
 

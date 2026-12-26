@@ -16,8 +16,8 @@ export interface PlanDefinition {
 
 /**
  * Canonical subscription plan baseline definitions for Humanize AI.
- * Runtime paid pricing, currency, and Razorpay plan IDs are overridden from
- * environment configuration via the billing plan catalog.
+ * Runtime paid pricing, currency, and word limits are overridden from
+ * environment configuration via the Cashfree billing plan catalog.
  */
 export const SUBSCRIPTION_PLANS: Readonly<Record<PlanId, PlanDefinition>> = {
   free: {

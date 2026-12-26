@@ -9,7 +9,7 @@ export type SubscriptionStatus =
   | 'cancelled'
   | 'expired';
 
-export type SubscriptionPaymentSource = 'free' | 'manual' | 'razorpay';
+export type SubscriptionPaymentSource = 'free' | 'manual' | 'cashfree' | 'razorpay';
 
 export interface ISubscription {
   userId: Types.ObjectId;
@@ -23,13 +23,10 @@ export interface ISubscription {
   activePaymentRequestId?: Types.ObjectId | null;
   approvedByAdminId?: string | null;
   approvedAt?: Date | null;
-  razorpayCustomerId?: string | null;
-  razorpaySubscriptionId?: string | null;
-  razorpayPlanId?: string | null;
   pendingPlan?: PlanId | null;
-  pendingRazorpaySubscriptionId?: string | null;
   cancelAtCycleEnd?: boolean;
   cancelledAt?: Date | null;
+  lastOrderId?: string | null;
   lastPaymentId?: string | null;
   lastEventAt?: Date | null;
   billingCycleKey?: string | null;
@@ -65,7 +62,7 @@ const subscriptionSchema = new Schema<ISubscription>(
     },
     paymentSource: {
       type: String,
-      enum: ['free', 'manual', 'razorpay'],
+      enum: ['free', 'manual', 'cashfree', 'razorpay'],
       default: 'free',
     },
     monthlyWordLimit: {
@@ -97,30 +94,10 @@ const subscriptionSchema = new Schema<ISubscription>(
       type: Date,
       default: null,
     },
-    razorpayCustomerId: {
-      type: String,
-      default: null,
-      trim: true,
-    },
-    razorpaySubscriptionId: {
-      type: String,
-      default: null,
-      trim: true,
-    },
-    razorpayPlanId: {
-      type: String,
-      default: null,
-      trim: true,
-    },
     pendingPlan: {
       type: String,
       enum: ['free', 'pro', 'premium', null],
       default: null,
-    },
-    pendingRazorpaySubscriptionId: {
-      type: String,
-      default: null,
-      trim: true,
     },
     cancelAtCycleEnd: {
       type: Boolean,
@@ -129,6 +106,11 @@ const subscriptionSchema = new Schema<ISubscription>(
     cancelledAt: {
       type: Date,
       default: null,
+    },
+    lastOrderId: {
+      type: String,
+      default: null,
+      trim: true,
     },
     lastPaymentId: {
       type: String,
@@ -151,9 +133,8 @@ const subscriptionSchema = new Schema<ISubscription>(
   },
 );
 
-subscriptionSchema.index({ razorpaySubscriptionId: 1 }, { unique: true, sparse: true });
-subscriptionSchema.index({ pendingRazorpaySubscriptionId: 1 }, { sparse: true });
-subscriptionSchema.index({ plan: 1, currentPeriodEnd: 1 });
+subscriptionSchema.index({ lastOrderId: 1 }, { sparse: true });
+subscriptionSchema.index({ lastPaymentId: 1 }, { sparse: true });
 
 export const SubscriptionModel: Model<ISubscription> =
   (mongoose.models.Subscription as Model<ISubscription> | undefined) ??

@@ -2,18 +2,30 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@clerk/nextjs";
-import { AlertCircle, CheckCircle2, Clock, CreditCard, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import { PricingCards } from "@/components/pricing/pricing-cards";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   BackendApiError,
   createBillingCheckout,
   fetchBillingPlans,
   fetchBillingStatus,
-  verifyBillingPayment,
 } from "@/lib/api-client";
+import {
+  verifyBillingPaymentWithFreshToken,
+  type FreshTokenGetter,
+} from "@/lib/billing-verification";
+import { openCashfreeModalCheckout } from "@/lib/cashfree-checkout";
 import {
   COMMERCIAL_PLANS,
   formatRupeesFromPaise,
@@ -21,20 +33,37 @@ import {
   type CommercialPlanSummary,
   type PlanId,
 } from "@/lib/plans";
-import { loadRazorpayCheckoutScript } from "@/lib/razorpay-checkout";
 import type { BillingPlanDto, BillingStatusDto, PaidPlanId } from "@/types/api";
 
 interface AuthBridgeState {
   readonly clerkConfigured: boolean;
   readonly isLoaded: boolean;
   readonly isSignedIn: boolean;
-  readonly getToken: () => Promise<string | null>;
+  readonly getToken: FreshTokenGetter;
+}
+
+interface PendingVerificationContext {
+  readonly orderId: string;
+  readonly planName?: string;
 }
 
 type CheckoutBannerState =
   | { kind: "success"; title: string; message: string }
-  | { kind: "pending"; title: string; message: string }
-  | { kind: "error"; title: string; message: string };
+  | {
+      kind: "pending";
+      title: string;
+      message: string;
+      orderId?: string;
+      planName?: string;
+      signInUrl?: string;
+    }
+  | {
+      kind: "error";
+      title: string;
+      message: string;
+      orderId?: string;
+      planName?: string;
+    };
 
 function mergeCatalogPlans(
   remotePlans: readonly BillingPlanDto[] | null,
@@ -85,7 +114,7 @@ function ClerkPricingCheckoutBridge() {
         clerkConfigured: true,
         isLoaded,
         isSignedIn: Boolean(isSignedIn),
-        getToken: () => getToken(),
+        getToken: (options) => getToken(options),
       }}
     />
   );
@@ -118,7 +147,10 @@ function PricingCheckoutInner({
   readonly authState: AuthBridgeState;
 }) {
   const router = useRouter();
-  const [billingInterval, setBillingInterval] = useState<BillingInterval>("monthly");
+  const searchParams = useSearchParams();
+  const [billingInterval, setBillingInterval] = useState<BillingInterval>(() =>
+    searchParams.get("interval") === "yearly" ? "yearly" : "monthly",
+  );
   const [remotePlans, setRemotePlans] = useState<BillingPlanDto[] | null>(null);
   const [plansLoaded, setPlansLoaded] = useState(false);
   const [plansFetchError, setPlansFetchError] = useState(false);
@@ -129,19 +161,22 @@ function PricingCheckoutInner({
 
   const { clerkConfigured, isLoaded, isSignedIn, getToken } = authState;
   const getTokenRef = useRef(getToken);
+  const verifiedReturnOrderRef = useRef<string | null>(null);
+
   useEffect(() => {
     getTokenRef.current = getToken;
   }, [getToken]);
 
   const refreshBillingState = useCallback(
-    async (signal?: AbortSignal) => {
+    async (signal?: AbortSignal, options?: { readonly skipCache?: boolean }) => {
       const plansPromise = fetchBillingPlans(signal)
         .then((res) => ({ ok: true as const, data: res }))
         .catch(() => ({ ok: false as const, data: null }));
 
       const statusPromise =
         isLoaded && isSignedIn
-          ? getTokenRef.current()
+          ? getTokenRef
+              .current(options?.skipCache ? { skipCache: true } : undefined)
               .then((token) =>
                 token ? fetchBillingStatus(token, signal).catch(() => null) : null,
               )
@@ -177,6 +212,147 @@ function PricingCheckoutInner({
     return () => controller.abort();
   }, [refreshBillingState]);
 
+  const [retryingOrder, setRetryingOrder] = useState<PendingVerificationContext | null>(null);
+
+  const verifyOrderOnBackend = useCallback(
+    async (params: {
+      readonly orderId: string;
+      readonly initialToken?: string | null;
+      readonly fallbackPlanName?: string;
+      readonly modalClosedByUser?: boolean;
+      readonly signal?: AbortSignal;
+    }) => {
+      const { orderId, initialToken, fallbackPlanName, modalClosedByUser = false, signal } =
+        params;
+
+      setVerifyingMessage("Verifying payment status directly with Cashfree...");
+      setRetryingOrder(null);
+      try {
+        const verification = await verifyBillingPaymentWithFreshToken({
+          orderId,
+          initialToken,
+          getToken: (opts) => getTokenRef.current(opts),
+          pollForPending: !modalClosedByUser,
+          signal,
+        });
+        await refreshBillingState(undefined, { skipCache: true });
+        router.refresh();
+
+        if (verification.verificationStatus === "active") {
+          setBanner({
+            kind: "success",
+            title: `${fallbackPlanName ?? verification.plan} Plan Active`,
+            message: verification.message,
+          });
+        } else if (verification.verificationStatus === "pending") {
+          setBanner({
+            kind: "pending",
+            title: modalClosedByUser
+              ? "Checkout Closed — Confirming Status"
+              : "Payment Confirmation Pending",
+            message: modalClosedByUser
+              ? "If you already completed payment inside Cashfree, click Verify Status below. Otherwise your current plan remains unchanged."
+              : verification.message,
+            orderId,
+            ...(fallbackPlanName ? { planName: fallbackPlanName } : {}),
+          });
+        } else {
+          setBanner({
+            kind: "error",
+            title: "Payment Not Confirmed",
+            message: verification.message,
+            orderId,
+            ...(fallbackPlanName ? { planName: fallbackPlanName } : {}),
+          });
+        }
+      } catch (verifyErr) {
+        if (
+          signal?.aborted ||
+          (verifyErr instanceof Error && verifyErr.name === "AbortError")
+        ) {
+          return;
+        }
+        if (verifyErr instanceof BackendApiError && verifyErr.code === "PAYMENT_CANCELLED") {
+          setBanner({
+            kind: "pending",
+            title: "Checkout Cancelled",
+            message: verifyErr.message,
+          });
+        } else if (
+          verifyErr instanceof BackendApiError &&
+          (verifyErr.status === 401 ||
+            verifyErr.code === "TOKEN_EXPIRED" ||
+            verifyErr.code === "INVALID_TOKEN" ||
+            verifyErr.code === "AUTHENTICATION_REQUIRED")
+        ) {
+          const returnTarget = `/pricing?order_id=${encodeURIComponent(orderId)}&interval=${billingInterval}`;
+          setBanner({
+            kind: "pending",
+            title: "Sign In to Confirm Payment",
+            message:
+              "Your sign-in session expired while returning from checkout. If Cashfree completed your payment, sign in again to activate your plan right away without paying again.",
+            orderId,
+            ...(fallbackPlanName ? { planName: fallbackPlanName } : {}),
+            signInUrl: `/sign-in?redirect_url=${encodeURIComponent(returnTarget)}`,
+          });
+        } else {
+          const msg =
+            verifyErr instanceof BackendApiError
+              ? verifyErr.message
+              : "Could not reach the backend verification service. If you completed payment, click Verify Status below — no duplicate charge will happen.";
+          setBanner({
+            kind: "error",
+            title: "Verification Interrupted",
+            message: msg,
+            orderId,
+            ...(fallbackPlanName ? { planName: fallbackPlanName } : {}),
+          });
+        }
+      } finally {
+        setVerifyingMessage(null);
+      }
+    },
+    [billingInterval, refreshBillingState, router],
+  );
+
+  // Handle redirect returns from Cashfree Hosted Checkout (`return_url` carries `?order_id=...`)
+  const returnOrderId = searchParams.get("order_id");
+  useEffect(() => {
+    if (!returnOrderId || !isLoaded || !isSignedIn) {
+      return;
+    }
+    if (verifiedReturnOrderRef.current === returnOrderId) {
+      return;
+    }
+    verifiedReturnOrderRef.current = returnOrderId;
+
+    const controller = new AbortController();
+    let completed = false;
+
+    async function verifyReturnedOrder() {
+      try {
+        await verifyOrderOnBackend({
+          orderId: returnOrderId!,
+          signal: controller.signal,
+        });
+        completed = true;
+        if (controller.signal.aborted) return;
+        const nextUrl = `/pricing?interval=${billingInterval}`;
+        router.replace(nextUrl, { scroll: false });
+      } catch {
+        // Handled cleanly inside verifyOrderOnBackend unless aborted on unmount
+      }
+    }
+
+    void verifyReturnedOrder();
+    return () => {
+      controller.abort();
+      if (!completed && verifiedReturnOrderRef.current === returnOrderId) {
+        verifiedReturnOrderRef.current = null;
+      }
+    };
+  }, [billingInterval, isLoaded, isSignedIn, returnOrderId, router, verifyOrderOnBackend]);
+
   const mergedPlans = mergeCatalogPlans(remotePlans);
   const proRemote = remotePlans?.find((p) => p.id === "pro");
   const premiumRemote = remotePlans?.find((p) => p.id === "premium");
@@ -203,7 +379,9 @@ function PricingCheckoutInner({
     setBanner(null);
 
     if (!clerkConfigured || (isLoaded && !isSignedIn)) {
-      router.push("/sign-in?redirect_url=/pricing");
+      router.push(
+        `/sign-in?redirect_url=${encodeURIComponent(`/pricing?interval=${billingInterval}`)}`,
+      );
       return;
     }
 
@@ -211,112 +389,53 @@ function PricingCheckoutInner({
     setVerifyingMessage(null);
 
     try {
-      const token = await getToken();
+      const token =
+        (await getToken({ skipCache: true }).catch(() => null)) ?? (await getToken());
       if (!token) {
-        router.push("/sign-in?redirect_url=/pricing");
+        router.push(
+          `/sign-in?redirect_url=${encodeURIComponent(`/pricing?interval=${billingInterval}`)}`,
+        );
         return;
       }
 
-      const [checkout] = await Promise.all([
-        createBillingCheckout(token, planId, billingInterval),
-        loadRazorpayCheckoutScript(),
-      ]);
+      const checkout = await createBillingCheckout(token, planId, billingInterval);
+      const result = await openCashfreeModalCheckout({
+        environment: checkout.environment,
+        paymentSessionId: checkout.paymentSessionId,
+        returnUrl: checkout.returnUrl,
+      });
 
-      if (!window.Razorpay) {
-        throw new Error("Razorpay Checkout failed to initialize in the browser.");
+      if (result.redirect) {
+        setVerifyingMessage("Redirecting to Cashfree secure payment page...");
+        return;
       }
 
-      const intervalLabel = billingInterval === "yearly" ? "Yearly" : "Monthly";
-      const rzp = new window.Razorpay({
-        key: checkout.keyId,
-        subscription_id: checkout.subscriptionId,
-        name: "Humanize AI",
-        description: `${checkout.planName} ${intervalLabel} — ${checkout.wordLimit.toLocaleString()} words/month`,
-        prefill: checkout.customerPrefill,
-        theme: { color: "#183A2B" },
-        handler: async (gatewayResponse) => {
-          setVerifyingMessage("Verifying payment signature with server...");
-          try {
-            const verification = await verifyBillingPayment(token, gatewayResponse);
-            await refreshBillingState();
-            router.refresh();
+      // Always verify against Cashfree via the backend with a fresh session JWT even if
+      // the customer closed the modal after finishing UPI/card/netbanking authorization.
+      const errMsg = result.error?.message?.trim() || "";
+      const isClosedByUser = Boolean(result.error && /close|cancel|abort|dismiss/i.test(errMsg));
 
-            if (verification.verificationStatus === "active") {
-              setBanner({
-                kind: "success",
-                title: `${checkout.planName} Subscription Active`,
-                message: verification.message,
-              });
-            } else if (verification.verificationStatus === "pending") {
-              setBanner({
-                kind: "pending",
-                title: "Payment Verification Pending",
-                message: verification.message,
-              });
-            } else {
-              setBanner({
-                kind: "error",
-                title: "Payment Not Confirmed",
-                message: verification.message,
-              });
-            }
-          } catch (verifyErr) {
-            const msg =
-              verifyErr instanceof BackendApiError
-                ? verifyErr.message
-                : "Server verification of your Razorpay payment failed. No plan changes were applied.";
-            setBanner({
-              kind: "error",
-              title: "Payment Verification Failed",
-              message: msg,
-            });
-          } finally {
-            setVerifyingMessage(null);
-            setActivePlanCheckout(null);
-          }
-        },
-        modal: {
-          escape: true,
-          ondismiss: () => {
-            setActivePlanCheckout(null);
-            setVerifyingMessage(null);
-            setBanner({
-              kind: "pending",
-              title: "Checkout Cancelled",
-              message:
-                "You closed Razorpay Checkout before completing payment. Your existing plan remains unchanged.",
-            });
-          },
-        },
+      await verifyOrderOnBackend({
+        orderId: checkout.orderId,
+        initialToken: token,
+        fallbackPlanName: checkout.planName,
+        modalClosedByUser: isClosedByUser,
       });
-
-      rzp.on("payment.failed", (failureEvent) => {
-        setActivePlanCheckout(null);
-        setVerifyingMessage(null);
-        setBanner({
-          kind: "error",
-          title: "Payment Failed",
-          message:
-            failureEvent.error?.description ||
-            "Razorpay reported that your payment did not complete. No subscription credits were granted.",
-        });
-      });
-
-      rzp.open();
     } catch (error) {
-      setActivePlanCheckout(null);
-      setVerifyingMessage(null);
       const message =
         error instanceof BackendApiError
           ? error.message
           : error instanceof Error
             ? error.message
-            : "Unable to initiate Razorpay checkout.";
+            : "Unable to initiate Cashfree checkout.";
       setBanner({
         kind: "error",
         title: "Checkout Unavailable",
         message,
       });
+    } finally {
+      setActivePlanCheckout(null);
+      setVerifyingMessage(null);
     }
   }
 
@@ -324,54 +443,61 @@ function PricingCheckoutInner({
   const hasActivePaidSubscription = Boolean(
     billingStatus &&
       billingStatus.subscription.plan !== "free" &&
-      (billingStatus.subscription.status === "active" ||
-        (billingStatus.subscription.status === "cancelled" &&
-          billingStatus.subscription.cancelAtCycleEnd)),
+      billingStatus.subscription.status === "active",
   );
 
   return (
     <div className="space-y-6">
       {plansLoaded && !anyCheckoutAvailable && (
         <div className="mx-auto max-w-4xl">
-          <div
-            className={`flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
-              plansFetchError
-                ? "border-amber-500/30 bg-amber-50/60 text-amber-950"
-                : "border-primary/25 bg-primary/5 text-foreground"
-            }`}
-          >
+          <div className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-50/60 px-4 py-3 text-amber-950 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5 text-xs leading-relaxed sm:text-sm">
-              <CreditCard
-                className={`mt-0.5 size-4 shrink-0 ${
-                  plansFetchError ? "text-amber-700" : "text-primary"
-                }`}
-              />
+              <CreditCard className="mt-0.5 size-4 shrink-0 text-amber-700" />
               <p>
                 {plansFetchError ? (
                   <>
-                    <strong>Plan availability unreachable:</strong> Refresh in a moment or pay
-                    via UPI manual verification below.
+                    <strong>Plan availability unreachable:</strong> Please refresh in a moment or
+                    check that the backend server is reachable.
                   </>
                 ) : (
                   <>
-                    <strong>Direct UPI &amp; bank transfer payment:</strong> Select{" "}
-                    <strong>Buy Pro</strong> or <strong>Buy Premium</strong> to scan our payment
-                    QR code and submit your transaction screenshot for verification. Automated
-                    card checkout stays disabled.
+                    <strong>Cashfree Checkout Pending Configuration:</strong> Configure{" "}
+                    <code>CASHFREE_CLIENT_ID</code> and <code>CASHFREE_CLIENT_SECRET</code> (Sandbox
+                    Mode) on the backend server to activate paid checkout. Free 300-word plans work
+                    now.
                   </>
                 )}
               </p>
             </div>
             <Link
-              href={`/payment?plan=pro&interval=${billingInterval}`}
+              href="/humanizer"
               className={buttonVariants({
                 variant: "outline",
                 size: "sm",
-                className: "shrink-0",
+                className: "shrink-0 bg-background",
               })}
             >
-              Go to Payment Page
+              Use Free Editor
             </Link>
+          </div>
+        </div>
+      )}
+
+      {plansLoaded && anyCheckoutAvailable && (
+        <div className="mx-auto max-w-4xl">
+          <div className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-primary/5 px-4 py-2.5 text-xs leading-relaxed text-foreground">
+            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
+            <p>
+              <strong>
+                {billingStatus?.cashfreeEnvironment === "production"
+                  ? "Cashfree Secure Checkout"
+                  : "Cashfree Sandbox Mode Active"}
+                :
+              </strong>{" "}
+              One-time checkout activates Pro or Premium for 1 calendar month (Monthly) or 12
+              calendar months (Yearly) upon server-verified payment settlement, with automatic expiry
+              and no automatic recurring charge.
+            </p>
           </div>
         </div>
       )}
@@ -413,10 +539,7 @@ function PricingCheckoutInner({
 
           {banner.kind === "success" && (
             <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href="/humanizer"
-                className={buttonVariants({ size: "sm" })}
-              >
+              <Link href="/humanizer" className={buttonVariants({ size: "sm" })}>
                 Open Humanizer
               </Link>
               <Link
@@ -427,14 +550,53 @@ function PricingCheckoutInner({
               </Link>
             </div>
           )}
+
+          {banner.kind === "pending" && banner.signInUrl && (
+            <div className="flex shrink-0 items-center gap-2">
+              <Link href={banner.signInUrl} className={buttonVariants({ size: "sm" })}>
+                Sign In to Confirm
+              </Link>
+            </div>
+          )}
+
+          {(banner.kind === "pending" || banner.kind === "error") &&
+            !("signInUrl" in banner && banner.signInUrl) &&
+            banner.orderId && (
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={retryingOrder !== null || verifyingMessage !== null}
+                  onClick={() => {
+                    const orderId = banner.orderId!;
+                    const planName = banner.planName;
+                    setRetryingOrder({ orderId, ...(planName ? { planName } : {}) });
+                    void verifyOrderOnBackend({
+                      orderId,
+                      ...(planName ? { fallbackPlanName: planName } : {}),
+                    }).finally(() => setRetryingOrder(null));
+                  }}
+                  className="gap-1.5 bg-background"
+                >
+                  <RefreshCw
+                    className={`size-3.5 ${retryingOrder ? "animate-spin" : ""}`}
+                  />
+                  Verify Status
+                </Button>
+              </div>
+            )}
         </div>
       )}
 
       <PricingCards
         plans={mergedPlans}
         billingInterval={billingInterval}
-        onBillingIntervalChange={setBillingInterval}
-        onSelectPaidPlan={(planId) => void handleSelectPaidPlan(planId)}
+        onBillingIntervalChange={(next) => {
+          setBillingInterval(next);
+          setBanner(null);
+        }}
+        onSelectPaidPlan={handleSelectPaidPlan}
         activeCheckoutPlan={activePlanCheckout}
         checkoutAvailability={checkoutAvailability}
         currentUserPlan={currentUserPlan}

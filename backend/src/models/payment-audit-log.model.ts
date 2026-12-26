@@ -2,17 +2,27 @@ import mongoose, { Schema, type HydratedDocument, type Model, type Types } from 
 import type { BillingInterval, PlanId } from '../config/plans.js';
 
 export type PaymentAuditAction =
+  | 'order_created'
+  | 'payment_verified'
+  | 'payment_failed'
+  | 'payment_refunded'
+  | 'subscription_activated'
+  | 'subscription_renewed'
+  | 'subscription_upgraded'
+  | 'subscription_expired'
+  | 'subscription_revoked_admin'
+  | 'payment_reconciled_admin'
   | 'request_submitted'
   | 'request_approved'
   | 'request_rejected'
-  | 'subscription_expired'
   | 'email_notification_retried'
   | 'email_notification_failed';
 
-export type PaymentAuditActorRole = 'customer' | 'admin' | 'system';
+export type PaymentAuditActorRole = 'customer' | 'admin' | 'system' | 'webhook';
 
 export interface IPaymentAuditLog {
   action: PaymentAuditAction;
+  paymentId?: Types.ObjectId | null;
   paymentRequestId?: Types.ObjectId | null;
   userId: Types.ObjectId;
   clerkUserId: string;
@@ -22,6 +32,9 @@ export interface IPaymentAuditLog {
   plan: PlanId;
   billingInterval?: BillingInterval | null;
   amountPaise: number;
+  cashfreeOrderId?: string | null;
+  cashfreePaymentId?: string | null;
+  webhookEventId?: string | null;
   transactionId?: string | null;
   previousPlan?: PlanId | null;
   previousPeriodEnd?: Date | null;
@@ -39,14 +52,29 @@ const paymentAuditLogSchema = new Schema<IPaymentAuditLog>(
     action: {
       type: String,
       enum: [
+        'order_created',
+        'payment_verified',
+        'payment_failed',
+        'payment_refunded',
+        'subscription_activated',
+        'subscription_renewed',
+        'subscription_upgraded',
+        'subscription_expired',
+        'subscription_revoked_admin',
+        'payment_reconciled_admin',
         'request_submitted',
         'request_approved',
         'request_rejected',
-        'subscription_expired',
         'email_notification_retried',
         'email_notification_failed',
       ],
       required: true,
+      index: true,
+    },
+    paymentId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Payment',
+      default: null,
       index: true,
     },
     paymentRequestId: {
@@ -74,7 +102,7 @@ const paymentAuditLogSchema = new Schema<IPaymentAuditLog>(
     },
     actorRole: {
       type: String,
-      enum: ['customer', 'admin', 'system'],
+      enum: ['customer', 'admin', 'system', 'webhook'],
       required: true,
     },
     actorEmail: {
@@ -98,6 +126,21 @@ const paymentAuditLogSchema = new Schema<IPaymentAuditLog>(
       required: true,
       default: 0,
       min: 0,
+    },
+    cashfreeOrderId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    cashfreePaymentId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    webhookEventId: {
+      type: String,
+      default: null,
+      trim: true,
     },
     transactionId: {
       type: String,
@@ -139,8 +182,9 @@ const paymentAuditLogSchema = new Schema<IPaymentAuditLog>(
 );
 
 paymentAuditLogSchema.index({ createdAt: -1 });
-paymentAuditLogSchema.index({ paymentRequestId: 1, createdAt: -1 });
+paymentAuditLogSchema.index({ paymentId: 1, createdAt: -1 });
 paymentAuditLogSchema.index({ userId: 1, createdAt: -1 });
+paymentAuditLogSchema.index({ cashfreeOrderId: 1, createdAt: -1 });
 
 export const PaymentAuditLogModel: Model<IPaymentAuditLog> =
   (mongoose.models.PaymentAuditLog as Model<IPaymentAuditLog> | undefined) ??

@@ -81,10 +81,10 @@ export default function PrivacyPage() {
             5. Payment Data Handling
           </h2>
           <p className="mt-1.5">
-            Subscription payments are integrated with Razorpay. Humanize AI verifies Razorpay
-            signatures and payment status server-side, storing only Razorpay subscription,
-            payment, and plan identifiers alongside payment status—never raw card or banking
-            credentials.
+            Subscription payments are processed with Cashfree Payment Gateway. Humanize AI verifies
+            Cashfree order status, payment settlement, and webhook signatures server-side, storing
+            only Cashfree order, payment, and plan identifiers alongside payment status—never raw
+            card, UPI PIN, or banking credentials.
           </p>
         </section>
       </div>

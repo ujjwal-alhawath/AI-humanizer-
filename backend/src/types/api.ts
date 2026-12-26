@@ -1,11 +1,11 @@
 import type { BillingInterval, PaidPlanId, PlanId, QuotaWindow } from '../config/plans.js';
 import type {
-  EmailDeliveryStatus,
+  BillingProviderName,
   HistoryTone,
-  ManualPaymentRequestStatus,
   PaymentAuditAction,
   PaymentAuditActorRole,
   PaymentRecordStatus,
+  PaymentRefundStatus,
   SubscriptionPaymentSource,
   SubscriptionStatus,
 } from '../models/index.js';
@@ -82,7 +82,8 @@ export interface SubscriptionSummaryDto {
   readonly cancelAtCycleEnd: boolean;
   readonly cancelledAt: string | null;
   readonly pendingPlan: PlanId | null;
-  readonly hasActiveRazorpaySubscription: boolean;
+  readonly lastOrderId?: string | null;
+  readonly lastPaymentId?: string | null;
 }
 
 export interface BillingPlanDto {
@@ -102,88 +103,18 @@ export interface BillingPlanDto {
 export interface PaymentHistoryItemDto {
   readonly id: string;
   readonly plan: PaidPlanId;
+  readonly billingInterval: BillingInterval;
+  readonly billingProvider: BillingProviderName;
   readonly amountPaise: number;
   readonly currency: string;
   readonly status: PaymentRecordStatus;
   readonly signatureVerified: boolean;
+  readonly cashfreeOrderId: string | null;
+  readonly cashfreePaymentId: string | null;
   readonly failureReason: string | null;
-  readonly createdAt: string;
-}
-
-export interface EmailDeliverySummaryDto {
-  readonly status: EmailDeliveryStatus;
-  readonly attempts: number;
-  readonly lastAttemptAt: string | null;
-  readonly sentAt: string | null;
-  readonly lastError: string | null;
-}
-
-export interface ManualPaymentConfigDto {
-  readonly customerEmail: string;
-  readonly customerName: string;
-  readonly currentPlan: PlanId;
-  readonly upiId: string | null;
-  readonly upiConfigured: boolean;
-  readonly qrImageAvailable: boolean;
-  readonly bankDetailsConfigured: boolean;
-  readonly bankDetails: {
-    readonly accountName: string | null;
-    readonly accountNumber: string | null;
-    readonly ifsc: string | null;
-    readonly bankName: string | null;
-  } | null;
-  readonly plans: readonly BillingPlanDto[];
-}
-
-export interface ManualPaymentRequestDto {
-  readonly id: string;
-  readonly customerEmail: string;
-  readonly customerName: string;
-  readonly plan: PaidPlanId;
-  readonly billingInterval: BillingInterval;
-  readonly expectedAmountPaise: number;
-  readonly expectedAmountInr: number;
-  readonly currency: string;
-  readonly monthlyWordAllowance: number;
-  readonly transactionId: string;
-  readonly paymentDate: string;
-  readonly customerNote: string | null;
-  readonly status: ManualPaymentRequestStatus;
-  readonly screenshotUrl: string;
-  readonly screenshotMimeType: string;
-  readonly screenshotSizeBytes: number;
-  readonly reviewedByAdminEmail: string | null;
-  readonly reviewedAt: string | null;
-  readonly rejectionReason: string | null;
-  readonly adminNotes: string | null;
-  readonly activatedStartAt: string | null;
-  readonly activatedExpiresAt: string | null;
-  readonly emailNotifications: {
-    readonly adminAlert: EmailDeliverySummaryDto;
-    readonly customerAcknowledgement: EmailDeliverySummaryDto;
-    readonly decisionEmail: EmailDeliverySummaryDto;
-  };
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-export interface PaymentAuditLogDto {
-  readonly id: string;
-  readonly action: PaymentAuditAction;
-  readonly paymentRequestId: string | null;
-  readonly clerkUserId: string;
-  readonly actorClerkUserId: string;
-  readonly actorRole: PaymentAuditActorRole;
-  readonly actorEmail: string | null;
-  readonly plan: PlanId;
-  readonly billingInterval: BillingInterval | null;
-  readonly amountPaise: number;
-  readonly transactionId: string | null;
-  readonly previousPlan: PlanId | null;
-  readonly previousPeriodEnd: string | null;
-  readonly newPeriodStart: string | null;
-  readonly newPeriodEnd: string | null;
-  readonly reason: string | null;
+  readonly refundStatus: PaymentRefundStatus;
+  readonly refundedAmountPaise: number;
+  readonly paidAt: string | null;
   readonly createdAt: string;
 }
 
@@ -191,21 +122,22 @@ export interface BillingStatusDto {
   readonly subscription: SubscriptionSummaryDto;
   readonly payments: readonly PaymentHistoryItemDto[];
   readonly paymentsConfigured: boolean;
+  readonly cashfreeEnvironment: 'sandbox' | 'production';
 }
 
 export interface BillingCheckoutDto {
-  readonly keyId: string;
-  readonly subscriptionId: string;
+  readonly environment: 'sandbox' | 'production';
+  readonly orderId: string;
+  readonly cfOrderId: string | null;
+  readonly paymentSessionId: string;
+  readonly receipt: string;
   readonly plan: PaidPlanId;
   readonly planName: string;
   readonly billingInterval: BillingInterval;
   readonly amountPaise: number;
   readonly currency: string;
   readonly wordLimit: number;
-  readonly customerPrefill: {
-    readonly name: string;
-    readonly email: string;
-  };
+  readonly returnUrl: string;
 }
 
 export interface BillingVerificationResultDto {
@@ -213,6 +145,9 @@ export interface BillingVerificationResultDto {
   readonly plan: PlanId;
   readonly wordLimit: number;
   readonly subscription: SubscriptionSummaryDto;
+  readonly paymentId?: string | null;
+  readonly orderId?: string | null;
+  readonly alreadyProcessed?: boolean;
   readonly message: string;
 }
 
@@ -222,83 +157,6 @@ export interface HumanizationHistoryItemDto {
   readonly rewrittenText: string;
   readonly tone: HistoryTone;
   readonly wordCount: number;
-  readonly createdAt: string;
-}
-
-export interface EmailDeliverySummaryDto {
-  readonly status: EmailDeliveryStatus;
-  readonly attempts: number;
-  readonly lastAttemptAt: string | null;
-  readonly sentAt: string | null;
-  readonly lastError: string | null;
-}
-
-export interface ManualPaymentConfigDto {
-  readonly customerEmail: string;
-  readonly customerName: string;
-  readonly currentPlan: PlanId;
-  readonly upiId: string | null;
-  readonly upiConfigured: boolean;
-  readonly qrImageAvailable: boolean;
-  readonly bankDetailsConfigured: boolean;
-  readonly bankDetails: {
-    readonly accountName: string | null;
-    readonly accountNumber: string | null;
-    readonly ifsc: string | null;
-    readonly bankName: string | null;
-  } | null;
-  readonly plans: readonly BillingPlanDto[];
-}
-
-export interface ManualPaymentRequestDto {
-  readonly id: string;
-  readonly customerEmail: string;
-  readonly customerName: string;
-  readonly plan: PaidPlanId;
-  readonly billingInterval: BillingInterval;
-  readonly expectedAmountPaise: number;
-  readonly expectedAmountInr: number;
-  readonly currency: string;
-  readonly monthlyWordAllowance: number;
-  readonly transactionId: string;
-  readonly paymentDate: string;
-  readonly customerNote: string | null;
-  readonly status: ManualPaymentRequestStatus;
-  readonly screenshotUrl: string;
-  readonly screenshotMimeType: string;
-  readonly screenshotSizeBytes: number;
-  readonly reviewedByAdminEmail: string | null;
-  readonly reviewedAt: string | null;
-  readonly rejectionReason: string | null;
-  readonly adminNotes: string | null;
-  readonly activatedStartAt: string | null;
-  readonly activatedExpiresAt: string | null;
-  readonly emailNotifications: {
-    readonly adminAlert: EmailDeliverySummaryDto;
-    readonly customerAcknowledgement: EmailDeliverySummaryDto;
-    readonly decisionEmail: EmailDeliverySummaryDto;
-  };
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
-export interface PaymentAuditLogDto {
-  readonly id: string;
-  readonly action: PaymentAuditAction;
-  readonly paymentRequestId: string | null;
-  readonly clerkUserId: string;
-  readonly actorClerkUserId: string;
-  readonly actorRole: PaymentAuditActorRole;
-  readonly actorEmail: string | null;
-  readonly plan: PlanId;
-  readonly billingInterval: BillingInterval | null;
-  readonly amountPaise: number;
-  readonly transactionId: string | null;
-  readonly previousPlan: PlanId | null;
-  readonly previousPeriodEnd: string | null;
-  readonly newPeriodStart: string | null;
-  readonly newPeriodEnd: string | null;
-  readonly reason: string | null;
   readonly createdAt: string;
 }
 
@@ -329,67 +187,80 @@ export interface HumanizeResponseDto {
   readonly createdAt: string;
 }
 
-export interface EmailDeliverySummaryDto {
-  readonly status: EmailDeliveryStatus;
-  readonly attempts: number;
-  readonly lastAttemptAt: string | null;
-  readonly sentAt: string | null;
-  readonly lastError: string | null;
+export interface AdminPaymentOverviewDto {
+  readonly cashfreeEnvironment: 'sandbox' | 'production';
+  readonly paymentsConfigured: boolean;
+  readonly webhookConfigured: boolean;
+  readonly totalSuccessfulPayments: number;
+  readonly totalRevenuePaise: number;
+  readonly totalRefundedPaise: number;
+  readonly netRevenuePaise: number;
+  readonly successfulTransactions: number;
+  readonly failedTransactions: number;
+  readonly pendingTransactions: number;
+  readonly refundedTransactions: number;
+  readonly activePaidSubscriptions: number;
+  readonly expiredSubscriptions: number;
+  readonly proCustomerCount: number;
+  readonly premiumCustomerCount: number;
 }
 
-export interface ManualPaymentConfigDto {
-  readonly customerEmail: string;
-  readonly customerName: string;
-  readonly currentPlan: PlanId;
-  readonly upiId: string | null;
-  readonly upiConfigured: boolean;
-  readonly qrImageAvailable: boolean;
-  readonly bankDetailsConfigured: boolean;
-  readonly bankDetails: {
-    readonly accountName: string | null;
-    readonly accountNumber: string | null;
-    readonly ifsc: string | null;
-    readonly bankName: string | null;
-  } | null;
-  readonly plans: readonly BillingPlanDto[];
-}
-
-export interface ManualPaymentRequestDto {
+export interface AdminTransactionItemDto {
   readonly id: string;
+  readonly userId: string;
+  readonly clerkUserId: string;
   readonly customerEmail: string;
   readonly customerName: string;
   readonly plan: PaidPlanId;
   readonly billingInterval: BillingInterval;
-  readonly expectedAmountPaise: number;
-  readonly expectedAmountInr: number;
+  readonly billingProvider: BillingProviderName;
+  readonly mode: 'sandbox' | 'production' | 'test' | 'live';
+  readonly amountPaise: number;
   readonly currency: string;
-  readonly monthlyWordAllowance: number;
-  readonly transactionId: string;
-  readonly paymentDate: string;
-  readonly customerNote: string | null;
-  readonly status: ManualPaymentRequestStatus;
-  readonly screenshotUrl: string;
-  readonly screenshotMimeType: string;
-  readonly screenshotSizeBytes: number;
-  readonly reviewedByAdminEmail: string | null;
-  readonly reviewedAt: string | null;
-  readonly rejectionReason: string | null;
-  readonly adminNotes: string | null;
-  readonly activatedStartAt: string | null;
-  readonly activatedExpiresAt: string | null;
-  readonly emailNotifications: {
-    readonly adminAlert: EmailDeliverySummaryDto;
-    readonly customerAcknowledgement: EmailDeliverySummaryDto;
-    readonly decisionEmail: EmailDeliverySummaryDto;
-  };
+  readonly receipt: string | null;
+  readonly cashfreeOrderId: string | null;
+  readonly cashfreeCfOrderId: string | null;
+  readonly cashfreePaymentId: string | null;
+  readonly status: PaymentRecordStatus;
+  readonly rawGatewayStatus: string | null;
+  readonly signatureVerified: boolean;
+  readonly activationApplied: boolean;
+  readonly refundStatus: PaymentRefundStatus;
+  readonly refundId: string | null;
+  readonly refundedAmountPaise: number;
+  readonly refundedAt: string | null;
+  readonly failureReason: string | null;
+  readonly paidAt: string | null;
+  readonly billingCycleStart: string | null;
+  readonly billingCycleEnd: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+}
+
+export interface AdminSubscriptionItemDto {
+  readonly id: string;
+  readonly userId: string;
+  readonly clerkUserId: string;
+  readonly customerEmail: string;
+  readonly customerName: string;
+  readonly plan: PlanId;
+  readonly status: SubscriptionStatus;
+  readonly billingInterval: BillingInterval | null;
+  readonly paymentSource: SubscriptionPaymentSource;
+  readonly monthlyWordLimit: number;
+  readonly currentPeriodStart: string;
+  readonly currentPeriodEnd: string | null;
+  readonly lastOrderId: string | null;
+  readonly lastPaymentId: string | null;
+  readonly lastEventAt: string | null;
+  readonly cancelAtCycleEnd: boolean;
+  readonly cancelledAt: string | null;
 }
 
 export interface PaymentAuditLogDto {
   readonly id: string;
   readonly action: PaymentAuditAction;
-  readonly paymentRequestId: string | null;
+  readonly paymentId: string | null;
   readonly clerkUserId: string;
   readonly actorClerkUserId: string;
   readonly actorRole: PaymentAuditActorRole;
@@ -397,7 +268,9 @@ export interface PaymentAuditLogDto {
   readonly plan: PlanId;
   readonly billingInterval: BillingInterval | null;
   readonly amountPaise: number;
-  readonly transactionId: string | null;
+  readonly cashfreeOrderId: string | null;
+  readonly cashfreePaymentId: string | null;
+  readonly webhookEventId: string | null;
   readonly previousPlan: PlanId | null;
   readonly previousPeriodEnd: string | null;
   readonly newPeriodStart: string | null;

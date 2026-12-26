@@ -68,7 +68,7 @@ export function countElapsedUtcBillingMonths(startDate: Date, now: Date): number
   return elapsed;
 }
 
-function resolveManualCycleKey(
+function resolveCycleBucketKey(
   rawCycleKey: string,
   billingInterval: BillingInterval | null | undefined,
   periodStart: Date,
@@ -84,7 +84,7 @@ function resolveManualCycleKey(
 
 /**
  * Authoritative entitlement resolver enforcing Free lifetime limits and paid
- * billing-cycle windows (Razorpay or manual verification), including expiry checks.
+ * billing-cycle windows (Cashfree Orders or legacy records), including immediate UTC expiry checks.
  */
 export function resolveActiveSubscriptionEntitlement(
   user: Pick<IUser, 'plan' | 'freeWordLimit'>,
@@ -117,8 +117,8 @@ export function resolveActiveSubscriptionEntitlement(
 
   const configuredWordLimit =
     subscription.plan === 'pro'
-      ? env.razorpay.plans.pro.wordLimit
-      : env.razorpay.plans.premium.wordLimit;
+      ? env.cashfree.plans.pro.wordLimit
+      : env.cashfree.plans.premium.wordLimit;
   const wordLimit =
     subscription.monthlyWordLimit > 0
       ? subscription.monthlyWordLimit
@@ -135,8 +135,11 @@ export function resolveActiveSubscriptionEntitlement(
       : null;
 
   const billingPeriod = rawKey
-    ? subscription.paymentSource === 'manual' || rawKey.startsWith('manual_')
-      ? resolveManualCycleKey(
+    ? subscription.paymentSource === 'manual' ||
+      rawKey.startsWith('manual_') ||
+      rawKey.startsWith('cf_ord_') ||
+      rawKey.startsWith('rzp_ord_')
+      ? resolveCycleBucketKey(
           rawKey,
           subscription.billingInterval,
           subscription.currentPeriodStart,

@@ -1,6 +1,6 @@
 # Humanize AI — Controlled Staging Deployment Guide
 
-Step-by-step guide to deploy **Humanize AI** to its first controlled **staging environment** (Vercel frontend + AWS/Render Express backend + MongoDB Atlas staging DB + Clerk staging auth + Gemini API) with **live Razorpay payments disabled**.
+Step-by-step guide to deploy **Humanize AI** to its first controlled **staging environment** (Vercel frontend + AWS/Render Express backend + MongoDB Atlas staging DB + Clerk staging auth + Gemini API) with **Cashfree Sandbox / Test Mode** kept disabled or strictly sandbox-only until ready.
 
 > Do **not** commit credentials to Git or reuse production/local development secrets in staging.
 
@@ -15,7 +15,7 @@ Step-by-step guide to deploy **Humanize AI** to its first controlled **staging e
 | **Database** | MongoDB Atlas | Separate Staging Cluster or `MONGODB_DB_NAME=humanizeai_staging` | Replica set recommended (`M0`/`Flex` for staging, `M10+` for prod) |
 | **Auth** | Clerk | Separate Staging App (`pk_test_*` / `sk_test_*`) | Enforces JWT `azp` against `CLERK_AUTHORIZED_PARTIES` |
 | **AI** | Google Gemini API | Staging Key | `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_MAX_INPUT_WORDS=3000` |
-| **Payments** | Razorpay | Disabled on Staging | Leave `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and Plan IDs unset |
+| **Payments** | Cashfree PG | Disabled / Sandbox on Staging | Leave `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, and `CASHFREE_WEBHOOK_SECRET` unset until ready (`CASHFREE_ENVIRONMENT=sandbox`) |
 
 ---
 
@@ -89,7 +89,7 @@ Suppose your staging domain is **`staging.humanizeai.example`** and backend API 
    - `GEMINI_TIMEOUT_MS=60000`
    - `GEMINI_MAX_INPUT_WORDS=3000`
    - `GEMINI_MAX_OUTPUT_TOKENS=12000`
-   - **Keep Razorpay Disabled in Staging:** leave `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PRO_PLAN_ID`, `RAZORPAY_PRO_YEARLY_PLAN_ID`, `RAZORPAY_PREMIUM_PLAN_ID`, `RAZORPAY_PREMIUM_YEARLY_PLAN_ID` **unset**. Retain `RAZORPAY_PRO_PRICE_PAISE=39900`, `RAZORPAY_PRO_YEARLY_PRICE_PAISE=299900`, `RAZORPAY_PRO_WORD_LIMIT=30000`, `RAZORPAY_PREMIUM_PRICE_PAISE=69900`, `RAZORPAY_PREMIUM_YEARLY_PRICE_PAISE=599900`, `RAZORPAY_PREMIUM_WORD_LIMIT=100000`.
+   - **Keep Cashfree Disabled (or Sandbox Only) in Staging:** leave `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, and `CASHFREE_WEBHOOK_SECRET` **unset** (or set `CASHFREE_ENVIRONMENT=sandbox` with sandbox keys only). Retain `CASHFREE_PRO_PRICE_PAISE=39900`, `CASHFREE_PRO_YEARLY_PRICE_PAISE=299900`, `CASHFREE_PRO_WORD_LIMIT=30000`, `CASHFREE_PREMIUM_PRICE_PAISE=69900`, `CASHFREE_PREMIUM_YEARLY_PRICE_PAISE=599900`, `CASHFREE_PREMIUM_WORD_LIMIT=100000`.
 3. Set platform Health Check path to `GET /health` (or `GET /api/v1/health`).
 
 ### Option B — Render Web Service (Fastest Staging Setup)
@@ -127,7 +127,7 @@ Suppose your staging domain is **`staging.humanizeai.example`** and backend API 
      - `database: "connected"`
      - `auth: "configured"`
      - `aiService: "configured"`
-     - `payments: "not_configured"` (expected while Razorpay is intentionally disabled)
+     - `payments: "not_configured"` (expected while Cashfree credentials remain unset)
 2. **Public Billing Catalog Safety Check:**
    - `curl -sS https://api-staging.humanizeai.example/api/v1/billing/plans` -> expects `checkoutAvailable: false` on Pro & Premium, `Free: 300`, `Pro: 30000`, `Premium: 100000`.
 3. **Frontend & Auth Route Smoke Verification:**
@@ -144,12 +144,12 @@ Suppose your staging domain is **`staging.humanizeai.example`** and backend API 
 - [ ] Zero `localhost` URLs in `CORS_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `NEXT_PUBLIC_API_URL`, or `NEXT_PUBLIC_APP_URL`.
 - [ ] Backend rejects boot if `CORS_ORIGINS` is empty, HTTP-only, or contains `localhost` when `NODE_ENV=production`.
 - [ ] Frontend refuses silent `localhost:5000` fallback when `NODE_ENV=production` and `NEXT_PUBLIC_API_URL` is unset.
-- [ ] Only `CLERK_SECRET_KEY` (server-side) and `NEXT_PUBLIC_*` non-secrets exist on Vercel; `MONGODB_URI`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` stay strictly on backend.
+- [ ] Only `CLERK_SECRET_KEY` (server-side) and `NEXT_PUBLIC_*` non-secrets exist on Vercel; `MONGODB_URI`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `CASHFREE_CLIENT_SECRET`, and `CASHFREE_WEBHOOK_SECRET` stay strictly on backend.
 - [ ] MongoDB Atlas user scoped strictly to staging DB, TLS enabled, IP allowlist active.
 - [ ] Clerk staging instance separated from future production `pk_live_*` keys.
 
 ### Rollback Procedure
 1. **Frontend (Vercel):** Open Vercel -> **Deployments** -> select previous known-good release -> click **Instant Rollback**.
 2. **Backend (AWS App Runner / ECS / Render):** Re-deploy previous immutable container image digest or Git tag; verify `GET /api/v1/health` returns `database: "connected"` within 30s.
-3. **Schema Compatibility:** All Mongoose models use additive/optional fields with backward-compatible defaults (`MONGODB_DB_NAME`, sparse indexes on Razorpay fields), so rolling back application code preserves existing records cleanly.
-4. **Incident Emergency Toggles:** Clear `AI_PROVIDER` / rotate compromised API keys in secret manager immediately, or clear Razorpay plan IDs to pause upgrades without rebuilding containers.
+3. **Schema Compatibility:** All Mongoose models use additive/optional fields with backward-compatible defaults (`MONGODB_DB_NAME`, sparse indexes on Cashfree fields), so rolling back application code preserves existing records cleanly.
+4. **Incident Emergency Toggles:** Clear `AI_PROVIDER` / rotate compromised API keys in secret manager immediately, or clear Cashfree credentials to pause checkouts without rebuilding containers.

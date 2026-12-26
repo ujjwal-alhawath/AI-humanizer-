@@ -1,22 +1,23 @@
 import type { Request, Response } from 'express';
 import {
-  manualPaymentService,
-  type AdminPaymentListResult,
-  type ManualPaymentService,
-} from '../services/payments/manual-payment.service.js';
+  adminPaymentService,
+  type AdminPaymentService,
+} from '../services/admin/admin-payment.service.js';
 import { expireDueSubscriptionsSweep } from '../services/payments/subscription-expiry.service.js';
 import type {
+  AdminPaymentOverviewDto,
+  AdminSubscriptionItemDto,
+  AdminTransactionItemDto,
   ApiSuccessResponse,
-  ManualPaymentRequestDto,
   PaymentAuditLogDto,
   SubscriptionSummaryDto,
 } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
 import {
   parsePaginationParams,
-  validateAdminApprovalPayload,
-  validateAdminPaymentListQuery,
-  validateAdminRejectionPayload,
+  validateAdminRevokePayload,
+  validateAdminSubscriptionListQuery,
+  validateAdminTransactionListQuery,
 } from '../utils/validation.js';
 
 function getRequiredAuthContext(req: Request) {
@@ -26,94 +27,92 @@ function getRequiredAuthContext(req: Request) {
   return req.authContext;
 }
 
-export function createAdminPaymentController(service: ManualPaymentService = manualPaymentService) {
+export function createAdminPaymentController(service: AdminPaymentService = adminPaymentService) {
   return {
-    async listRequests(
+    async getOverview(
       req: Request,
-      res: Response<ApiSuccessResponse<AdminPaymentListResult>>,
+      res: Response<ApiSuccessResponse<AdminPaymentOverviewDto>>,
     ): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const filters = validateAdminPaymentListQuery(req.query as Record<string, unknown>);
-      const result = await service.listAdminRequests(authContext, filters);
-      res.status(200).json({
-        success: true,
-        data: result,
-      });
+      const overview = await service.getOverview(authContext);
+      res.status(200).json({ success: true, data: overview });
     },
 
-    async getScreenshot(req: Request, res: Response): Promise<void> {
+    async listTransactions(req: Request, res: Response): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const requestId = String(req.params.id ?? '');
-      const file = await service.readScreenshotForAuthorizedViewer(authContext, requestId, true);
-      res.setHeader('Content-Type', file.mimeType);
-      res.setHeader('Content-Disposition', `inline; filename="${file.fileName}"`);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'private, no-store');
-      res.status(200).send(file.buffer);
+      const filters = validateAdminTransactionListQuery(req.query as Record<string, unknown>);
+      const result = await service.listTransactions(authContext, filters);
+      res.status(200).json({ success: true, data: result });
     },
 
-    async approveRequest(
+    async getTransactionDetail(
       req: Request,
       res: Response<
         ApiSuccessResponse<{
-          request: ManualPaymentRequestDto;
-          subscription: SubscriptionSummaryDto | null;
+          readonly transaction: AdminTransactionItemDto;
+          readonly subscription: SubscriptionSummaryDto | null;
+          readonly auditLogs: readonly PaymentAuditLogDto[];
         }>
       >,
     ): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const requestId = String(req.params.id ?? '');
-      const { adminNotes } = validateAdminApprovalPayload(req.body);
-      const result = await service.approvePaymentRequest(authContext, requestId, adminNotes);
-      res.status(200).json({
-        success: true,
-        data: result,
-      });
+      const detail = await service.getTransactionDetail(authContext, String(req.params.id ?? ''));
+      res.status(200).json({ success: true, data: detail });
     },
 
-    async rejectRequest(
-      req: Request,
-      res: Response<ApiSuccessResponse<{ request: ManualPaymentRequestDto }>>,
-    ): Promise<void> {
+    async reconcileTransaction(req: Request, res: Response): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const requestId = String(req.params.id ?? '');
-      const { reason, adminNotes } = validateAdminRejectionPayload(req.body);
-      const request = await service.rejectPaymentRequest(authContext, requestId, reason, adminNotes);
-      res.status(200).json({
-        success: true,
-        data: { request },
-      });
+      const result = await service.reconcileTransaction(
+        authContext,
+        String(req.params.id ?? ''),
+      );
+      res.status(200).json({ success: true, data: result });
     },
 
-    async retryEmails(
-      req: Request,
-      res: Response<ApiSuccessResponse<{ request: ManualPaymentRequestDto }>>,
-    ): Promise<void> {
+    async listSubscriptions(req: Request, res: Response): Promise<void> {
       const authContext = getRequiredAuthContext(req);
-      const requestId = String(req.params.id ?? '');
-      const request = await service.retryEmailsForRequest(authContext, requestId);
-      res.status(200).json({
-        success: true,
-        data: { request },
-      });
+      const filters = validateAdminSubscriptionListQuery(req.query as Record<string, unknown>);
+      const result = await service.listSubscriptions(authContext, filters);
+      res.status(200).json({ success: true, data: result });
     },
 
-    async listAuditLogs(
+    async getSubscriptionDetail(
       req: Request,
       res: Response<
         ApiSuccessResponse<{
-          items: readonly PaymentAuditLogDto[];
-          pagination: { page: number; limit: number; total: number; totalPages: number };
+          readonly subscription: AdminSubscriptionItemDto;
+          readonly payments: readonly AdminTransactionItemDto[];
+          readonly auditLogs: readonly PaymentAuditLogDto[];
         }>
       >,
     ): Promise<void> {
+      const authContext = getRequiredAuthContext(req);
+      const detail = await service.getSubscriptionDetail(
+        authContext,
+        String(req.params.userId ?? ''),
+      );
+      res.status(200).json({ success: true, data: detail });
+    },
+
+    async revokeSubscription(
+      req: Request,
+      res: Response<ApiSuccessResponse<{ readonly subscription: AdminSubscriptionItemDto }>>,
+    ): Promise<void> {
+      const authContext = getRequiredAuthContext(req);
+      const { reason } = validateAdminRevokePayload(req.body);
+      const result = await service.revokeSubscription(
+        authContext,
+        String(req.params.userId ?? ''),
+        reason,
+      );
+      res.status(200).json({ success: true, data: result });
+    },
+
+    async listAuditLogs(req: Request, res: Response): Promise<void> {
       const authContext = getRequiredAuthContext(req);
       const { page, limit } = parsePaginationParams(req.query as Record<string, unknown>, 25, 100);
-      const logs = await service.listAdminAuditLogs(authContext, page, limit);
-      res.status(200).json({
-        success: true,
-        data: logs,
-      });
+      const logs = await service.listAuditLogs(authContext, page, limit);
+      res.status(200).json({ success: true, data: logs });
     },
 
     async runExpirySweep(
@@ -121,10 +120,7 @@ export function createAdminPaymentController(service: ManualPaymentService = man
       res: Response<ApiSuccessResponse<{ scannedCount: number; expiredCount: number }>>,
     ): Promise<void> {
       const result = await expireDueSubscriptionsSweep(new Date());
-      res.status(200).json({
-        success: true,
-        data: result,
-      });
+      res.status(200).json({ success: true, data: result });
     },
   };
 }

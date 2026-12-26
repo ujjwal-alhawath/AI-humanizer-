@@ -103,17 +103,20 @@ test('All protected endpoints reject unauthenticated HTTP callers cleanly with 4
     { method: 'POST', path: '/usage/check', body: { text: 'Check my words.' } },
     { method: 'POST', path: '/humanize', body: { text: 'Test', tone: 'natural', length: 'balanced' } },
     { method: 'GET', path: '/billing/status' },
+    { method: 'POST', path: '/billing/orders', body: { plan: 'pro', billingInterval: 'monthly' } },
     { method: 'POST', path: '/billing/checkout', body: { plan: 'pro' } },
     {
       method: 'POST',
       path: '/billing/verify',
       body: {
-        razorpay_payment_id: 'pay_123456',
-        razorpay_subscription_id: 'sub_123456',
-        razorpay_signature: 'a'.repeat(64),
+        order_id: 'cf_hai_test_123456',
       },
     },
     { method: 'POST', path: '/billing/cancel', body: { cancelAtCycleEnd: true } },
+    { method: 'GET', path: '/admin/overview' },
+    { method: 'GET', path: '/admin/transactions' },
+    { method: 'GET', path: '/admin/subscriptions' },
+    { method: 'GET', path: '/admin/audit-logs' },
   ];
 
   for (const route of protectedRoutes) {

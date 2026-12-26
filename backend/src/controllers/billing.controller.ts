@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import {
   billingService,
   type WebhookProcessResult,
-} from '../services/billing/razorpay-billing.service.js';
+} from '../services/billing/cashfree-billing.service.js';
 import type {
   ApiSuccessResponse,
   BillingCheckoutDto,
@@ -12,6 +12,7 @@ import type {
   SubscriptionSummaryDto,
 } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
+import { logger } from '../utils/logger.js';
 import {
   validateCancelSubscriptionPayload,
   validateCheckoutPayload,
@@ -57,7 +58,7 @@ export function createBillingController(service: BillingService = billingService
     ): Promise<void> {
       const authContext = getRequiredAuthContext(req);
       const { plan, billingInterval } = validateCheckoutPayload(req.body);
-      const checkout = await service.createSubscriptionCheckout(
+      const checkout = await service.createOrderCheckout(
         authContext,
         plan,
         billingInterval,
@@ -101,10 +102,20 @@ export function createBillingController(service: BillingService = billingService
       req: Request,
       res: Response<ApiSuccessResponse<WebhookProcessResult>>,
     ): Promise<void> {
-      const signature = req.headers['x-razorpay-signature'];
+      const signature = req.headers['x-webhook-signature'];
+      const timestamp = req.headers['x-webhook-timestamp'];
+
       if (typeof signature !== 'string' || signature.trim().length === 0) {
         throw new AppError(
-          'Missing Razorpay webhook signature header',
+          'Missing Cashfree webhook signature header',
+          401,
+          'INVALID_WEBHOOK_SIGNATURE',
+        );
+      }
+
+      if (typeof timestamp !== 'string' || timestamp.trim().length === 0) {
+        throw new AppError(
+          'Missing Cashfree webhook timestamp header',
           401,
           'INVALID_WEBHOOK_SIGNATURE',
         );
@@ -119,15 +130,41 @@ export function createBillingController(service: BillingService = billingService
         );
       }
 
-      const eventIdHeader =
-        typeof req.headers['x-razorpay-event-id'] === 'string'
-          ? req.headers['x-razorpay-event-id']
+      const rawIdempotency =
+        req.headers['x-idempotency-key'] ?? req.headers['x-idempotency-header'];
+      const idempotencyKeyHeader =
+        typeof rawIdempotency === 'string' && rawIdempotency.trim().length > 0
+          ? rawIdempotency.trim()
           : undefined;
+
+      logger.info('Incoming Cashfree webhook received', {
+        webhookTimestamp: timestamp,
+        webhookVersion:
+          typeof req.headers['x-webhook-version'] === 'string'
+            ? req.headers['x-webhook-version']
+            : null,
+        webhookAttempt:
+          typeof req.headers['x-webhook-attempt'] === 'string'
+            ? req.headers['x-webhook-attempt']
+            : null,
+        hasIdempotencyKey: Boolean(idempotencyKeyHeader),
+        hasCfConnectingIp: Boolean(req.headers['cf-connecting-ip']),
+      });
 
       const result = await service.processWebhook({
         rawBody,
+        timestamp,
         signature,
-        eventIdHeader,
+        idempotencyKeyHeader,
+      });
+
+      logger.info('Cashfree webhook verified and handled', {
+        httpStatus: 200,
+        signatureVerified: true,
+        eventType: result.eventType,
+        status: result.status,
+        deduplicated: result.deduplicated,
+        webhookTimestamp: timestamp,
       });
 
       res.status(200).json({

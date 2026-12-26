@@ -1,4 +1,4 @@
-import { env } from '../../config/env.js';
+import { env, type CashfreeEnvironmentMode } from '../../config/env.js';
 import {
   SUBSCRIPTION_PLANS,
   isPaidPlanId,
@@ -9,19 +9,16 @@ import {
 } from '../../config/plans.js';
 import { AppError } from '../../utils/app-error.js';
 
-export interface RazorpayRuntimeEnvConfig {
+export interface CashfreeRuntimeEnvConfig {
+  readonly environment?: CashfreeEnvironmentMode;
   readonly currency: string;
   readonly plans: {
     readonly pro: {
-      readonly planId: string | undefined;
-      readonly yearlyPlanId?: string | undefined;
       readonly pricePaise: number;
       readonly yearlyPricePaise?: number;
       readonly wordLimit: number;
     };
     readonly premium: {
-      readonly planId: string | undefined;
-      readonly yearlyPlanId?: string | undefined;
       readonly pricePaise: number;
       readonly yearlyPricePaise?: number;
       readonly wordLimit: number;
@@ -50,8 +47,8 @@ export interface ResolvedPaidPlanConfig {
   readonly billingInterval: BillingInterval;
   readonly wordLimit: number;
   readonly pricePaise: number;
+  readonly orderAmountMajor: number;
   readonly currency: string;
-  readonly razorpayPlanId: string | undefined;
   readonly checkoutAvailable: boolean;
 }
 
@@ -81,19 +78,29 @@ export function formatMonthlyPrice(pricePaise: number, currency: string): string
   return formatPlanPrice(pricePaise, currency, 'monthly');
 }
 
+export function paiseToMajorAmount(pricePaise: number): number {
+  return Number((pricePaise / 100).toFixed(2));
+}
+
+export function majorAmountToPaise(majorAmount: number): number {
+  return Math.round(majorAmount * 100);
+}
+
 export function resolveConfiguredPaidPlan(
   planId: PlanId,
-  razorpayConfig: RazorpayRuntimeEnvConfig = env.razorpay,
+  cashfreeConfig: CashfreeRuntimeEnvConfig = env.cashfree,
   billingInterval: BillingInterval = 'monthly',
 ): ResolvedPaidPlanConfig {
   if (!isPaidPlanId(planId)) {
-    throw new AppError('Only paid plans (pro, premium) support Razorpay checkout', 400, 'INVALID_PLAN');
+    throw new AppError(
+      'Only paid plans (pro, premium) support Cashfree checkout',
+      400,
+      'INVALID_PLAN',
+    );
   }
 
   const base = SUBSCRIPTION_PLANS[planId];
-  const override = razorpayConfig.plans[planId];
-  const resolvedPlanId =
-    billingInterval === 'yearly' ? override.yearlyPlanId : override.planId;
+  const override = cashfreeConfig.plans[planId];
   const resolvedPricePaise =
     billingInterval === 'yearly'
       ? (override.yearlyPricePaise ?? base.defaultYearlyPricePaise)
@@ -105,44 +112,19 @@ export function resolveConfiguredPaidPlan(
     billingInterval,
     wordLimit: override.wordLimit || base.wordLimit,
     pricePaise: resolvedPricePaise,
-    currency: razorpayConfig.currency || 'INR',
-    razorpayPlanId: resolvedPlanId,
-    checkoutAvailable: Boolean(razorpayConfig.configured && resolvedPlanId),
+    orderAmountMajor: paiseToMajorAmount(resolvedPricePaise),
+    currency: cashfreeConfig.currency || 'INR',
+    checkoutAvailable: Boolean(cashfreeConfig.configured),
   };
 }
 
-export function resolvePaidPlanByRazorpayPlanId(
-  razorpayPlanId: string | undefined | null,
-  razorpayConfig: RazorpayRuntimeEnvConfig = env.razorpay,
-): ResolvedPaidPlanConfig | null {
-  if (!razorpayPlanId || typeof razorpayPlanId !== 'string') {
-    return null;
-  }
-
-  const trimmed = razorpayPlanId.trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  for (const planId of ['pro', 'premium'] as const) {
-    for (const interval of ['monthly', 'yearly'] as const) {
-      const resolved = resolveConfiguredPaidPlan(planId, razorpayConfig, interval);
-      if (resolved.razorpayPlanId && resolved.razorpayPlanId === trimmed) {
-        return resolved;
-      }
-    }
-  }
-
-  return null;
-}
-
 export function getBillingPlanCatalog(
-  razorpayConfig: RazorpayRuntimeEnvConfig = env.razorpay,
+  cashfreeConfig: CashfreeRuntimeEnvConfig = env.cashfree,
 ): BillingPlanCatalogEntry[] {
-  const proMonthly = resolveConfiguredPaidPlan('pro', razorpayConfig, 'monthly');
-  const proYearly = resolveConfiguredPaidPlan('pro', razorpayConfig, 'yearly');
-  const premiumMonthly = resolveConfiguredPaidPlan('premium', razorpayConfig, 'monthly');
-  const premiumYearly = resolveConfiguredPaidPlan('premium', razorpayConfig, 'yearly');
+  const proMonthly = resolveConfiguredPaidPlan('pro', cashfreeConfig, 'monthly');
+  const proYearly = resolveConfiguredPaidPlan('pro', cashfreeConfig, 'yearly');
+  const premiumMonthly = resolveConfiguredPaidPlan('premium', cashfreeConfig, 'monthly');
+  const premiumYearly = resolveConfiguredPaidPlan('premium', cashfreeConfig, 'yearly');
 
   return [
     {
@@ -152,7 +134,7 @@ export function getBillingPlanCatalog(
       quotaWindow: SUBSCRIPTION_PLANS.free.quotaWindow,
       pricePaise: 0,
       yearlyPricePaise: 0,
-      currency: razorpayConfig.currency || 'INR',
+      currency: cashfreeConfig.currency || 'INR',
       displayPrice: '₹0',
       yearlyDisplayPrice: '₹0',
       checkoutAvailable: false,
