@@ -13,6 +13,8 @@ coverage/
 # Environment variables & secrets (keep templates tracked)
 .env
 .env.*
+.env.staging
+.env.production
 !.env.example
 !.env.*.example
 *.pem
