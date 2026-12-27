@@ -1,4 +1,4 @@
-import OpenAI from 'openai';
+import { OpenAI } from 'openai';
 import type {
   Response as OpenAIResponse,
   ResponseCreateParamsNonStreaming,

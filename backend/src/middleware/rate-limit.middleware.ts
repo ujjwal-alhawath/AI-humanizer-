@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { env } from '../config/env.js';
 import type { ApiErrorResponse } from '../types/api.js';
 

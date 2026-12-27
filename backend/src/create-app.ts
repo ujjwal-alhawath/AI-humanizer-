@@ -1,6 +1,7 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
-import helmet from 'helmet';
+import express, { type Express, type RequestHandler } from 'express';
+import * as helmetModule from 'helmet';
+import type { HelmetOptions } from 'helmet';
 import { env } from './config/env.js';
 import { getLivenessHealth } from './controllers/health.controller.js';
 import { errorHandler } from './middleware/error.middleware.js';
@@ -8,6 +9,33 @@ import { notFoundHandler } from './middleware/not-found.middleware.js';
 import { apiRateLimiter } from './middleware/rate-limit.middleware.js';
 import { apiV1Router } from './routes/index.js';
 import { AppError } from './utils/app-error.js';
+
+type HelmetMiddlewareFactory = (options?: Readonly<HelmetOptions>) => RequestHandler;
+
+function isHelmetMiddlewareFactory(value: unknown): value is HelmetMiddlewareFactory {
+  return typeof value === 'function';
+}
+
+function resolveHelmetMiddlewareFactory(moduleExport: unknown): HelmetMiddlewareFactory {
+  // Vercel's NodeNext TypeScript loader resolves helmet's .d.cts without resolutionMode,
+  // typing the default export as the module namespace object rather than the factory function.
+  if (
+    typeof moduleExport === 'object' &&
+    moduleExport !== null &&
+    'default' in moduleExport &&
+    isHelmetMiddlewareFactory(moduleExport.default)
+  ) {
+    return moduleExport.default;
+  }
+
+  if (isHelmetMiddlewareFactory(moduleExport)) {
+    return moduleExport;
+  }
+
+  throw new Error('Failed to resolve helmet middleware factory.');
+}
+
+const helmet = resolveHelmetMiddlewareFactory(helmetModule);
 
 /**
  * Builds and configures the Express application instance without binding a port.
